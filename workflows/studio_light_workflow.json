@@ -1,5 +1,5 @@
 {
-  "id": "d69925a2-0194-4b24-a1f7-f073dd095c6c",
+  "id": "8a4a537c-e435-44a2-8a2f-e912d032553a",
   "revision": 0,
   "last_node_id": 16,
   "last_link_id": 37,
@@ -42,11 +42,11 @@
         }
       ],
       "widgets_values": [
-        "bfe272176855621.64cbd906cb250.jpg",
+        "example.png",
         "image"
       ],
       "widgets_values_named": {
-        "image": "bfe272176855621.64cbd906cb250.jpg",
+        "image": "example.png",
         "upload": "image"
       }
     },
@@ -377,9 +377,7 @@
           "type": "IMAGE",
           "links": null
         }
-      ],
-      "widgets_values": [],
-      "widgets_values_named": {}
+      ]
     },
     {
       "id": 7,
@@ -413,9 +411,7 @@
           "type": "IMAGE",
           "links": null
         }
-      ],
-      "widgets_values": [],
-      "widgets_values_named": {}
+      ]
     },
     {
       "id": 9,
@@ -449,9 +445,7 @@
           "type": "IMAGE",
           "links": null
         }
-      ],
-      "widgets_values": [],
-      "widgets_values_named": {}
+      ]
     },
     {
       "id": 10,
@@ -521,9 +515,7 @@
           "type": "IMAGE",
           "links": []
         }
-      ],
-      "widgets_values": [],
-      "widgets_values_named": {}
+      ]
     },
     {
       "id": 13,
@@ -608,9 +600,7 @@
           "type": "IMAGE",
           "links": []
         }
-      ],
-      "widgets_values": [],
-      "widgets_values_named": {}
+      ]
     },
     {
       "id": 15,
@@ -805,22 +795,6 @@
       "STRING"
     ],
     [
-      27,
-      3,
-      0,
-      11,
-      0,
-      "STRING"
-    ],
-    [
-      22,
-      1,
-      0,
-      5,
-      1,
-      "IMAGE"
-    ],
-    [
       36,
       1,
       0,
@@ -835,16 +809,32 @@
       2,
       1,
       "STRING"
+    ],
+    [
+      27,
+      3,
+      0,
+      11,
+      0,
+      "STRING"
+    ],
+    [
+      22,
+      1,
+      0,
+      5,
+      1,
+      "IMAGE"
     ]
   ],
   "groups": [],
   "config": {},
   "extra": {
     "ds": {
-      "scale": 1.39333272650001,
+      "scale": 0.715000000000005,
       "offset": [
-        -90.92165351982122,
-        117.32643569871738
+        399.8007617122704,
+        377.5169635209297
       ]
     },
     "frontendVersion": "1.61.13"
