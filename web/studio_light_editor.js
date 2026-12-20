@@ -534,7 +534,18 @@ app.registerExtension({
       if (onNodeCreated) onNodeCreated.apply(this, arguments);
       const jsonWidget = this.widgets?.find(w => w.name === "edited_json");
       if (jsonWidget) {
+        jsonWidget.hidden = true;
+        jsonWidget.type = "hidden";
         jsonWidget.computeSize = () => [0, -4];
+        if (jsonWidget.inputEl) {
+          jsonWidget.inputEl.style.display = "none";
+          if (jsonWidget.inputEl.parentElement) {
+            jsonWidget.inputEl.parentElement.style.display = "none";
+          }
+        }
+        if (jsonWidget.element) {
+          jsonWidget.element.style.display = "none";
+        }
       }
       this.addWidget("button", "Открыть редактор схемы", null, () => openStudioEditorModal(this, jsonWidget));
       this.addWidget("button", "Сбросить к входу (AI)", null, () => {
