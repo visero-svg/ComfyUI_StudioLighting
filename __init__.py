@@ -3,6 +3,7 @@ from .optimizer_node import StudioLightOptimizerNode
 from .visualizer_node import StudioLightVisualizerNode
 from .exporter_node import StudioLightHtmlExporterNode
 from .gear_node import StudioLightGearPreviewNode
+from .editor_node import StudioLightEditorNode
 
 NODE_CLASS_MAPPINGS = {
     "StudioLightAnalyzerNode": StudioLightAnalyzerNode,
@@ -10,6 +11,7 @@ NODE_CLASS_MAPPINGS = {
     "StudioLightVisualizerNode": StudioLightVisualizerNode,
     "StudioLightHtmlExporterNode": StudioLightHtmlExporterNode,
     "StudioLightGearPreviewNode": StudioLightGearPreviewNode,
+    "StudioLightEditorNode": StudioLightEditorNode,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -18,6 +20,9 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "StudioLightVisualizerNode": "3. Studio Light Visualizer (JSON -> Image)",
     "StudioLightHtmlExporterNode": "4. Studio Light HTML Exporter (JSON -> HTML)",
     "StudioLightGearPreviewNode": "5. Studio Light Gear List (JSON -> Text & Image)",
+    "StudioLightEditorNode": "6. Studio Light Editor (Interactive)",
 }
 
-__all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]
+WEB_DIRECTORY = "./web"
+
+__all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]

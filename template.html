@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<title>Схема по фото — Схемы света для фотостудии</title>
+<title>Схема по фото — Анализ освещения</title>
 <style>
 __CSS_CONTENT__
 </style>
@@ -16,12 +16,12 @@ __CSS_CONTENT__
 <div class="page">
   <div class="top-bar">
     <span id="dt-top"></span>
-    <span>Схемы света для фотостудии — ComfyUI AI Анализ</span>
+    <span>Анализ освещения для фотосъёмки — ComfyUI AI</span>
   </div>
 
   <div class="header">
     <div class="header-left">
-      <h1>Схема по фото</h1>
+      <h1 id="page-title">Схема по фото</h1>
       <span class="conf-badge" id="conf-badge">Точность анализа: —%</span>
     </div>
     <div class="meta" id="studio-meta"></div>
@@ -73,18 +73,21 @@ __CSS_CONTENT__
 
   <div class="bottom-grid">
     <div>
-      <h3 class="section-title">ПОРЯДОК НА ПЛОЩАДКЕ</h3>
+      <h3 class="section-title">ПОРЯДОК НА ПЛОЩАДКЕ / ЛОКАЦИИ</h3>
       <ol class="steps" id="steps-list"></ol>
     </div>
 
     <div class="info-block">
-      <h3 class="section-title">КАМЕРА И ЗАМЕТКИ</h3>
+      <h3 class="section-title">КАМЕРА И СТУДИЙНЫЙ АНАЛОГ</h3>
       <p id="camera-specs" style="font-weight:600;color:#111827;margin-bottom:6px;"></p>
-      <p id="camera-notes"></p>
+      <p id="camera-notes" style="margin-bottom:8px;"></p>
+      <div id="studio-eq-box" style="background:#eff6ff;border-left:3px solid #2563eb;padding:7px 10px;border-radius:0 4px 4px 0;font-size:12px;color:#1e3a8a;display:none;">
+        <b>Как повторить в студии:</b> <span id="studio-eq-text"></span>
+      </div>
     </div>
 
     <div>
-      <h3 class="section-title">ОБОРУДОВАНИЕ</h3>
+      <h3 class="section-title">ОБОРУДОВАНИЕ И УСЛОВИЯ</h3>
       <ul class="gear" id="gear-list"></ul>
     </div>
   </div>

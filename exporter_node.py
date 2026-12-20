@@ -4,7 +4,7 @@ import time
 import json
 import base64
 from datetime import datetime
-from PIL import Image
+from PIL import Image, ImageDraw
 import numpy as np
 import folder_paths
 
@@ -13,9 +13,11 @@ class StudioLightHtmlExporterNode:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE",),
                 "lighting_json": ("STRING", {"forceInput": True}),
                 "filename_prefix": ("STRING", {"default": "lighting_scheme"}),
+            },
+            "optional": {
+                "image": ("IMAGE",),
             }
         }
 
@@ -29,16 +31,29 @@ class StudioLightHtmlExporterNode:
     OUTPUT_NODE = True
     CATEGORY = "StudioLighting"
 
-    def export_html(self, image, lighting_json, filename_prefix):
+    def _make_placeholder_b64(self):
+        img = Image.new("RGB", (400, 400), "#1f2937")
+        draw = ImageDraw.Draw(img)
+        draw.rectangle([12, 12, 388, 388], outline="#374151", width=2)
+        draw.text((115, 185), "Нет исходного фото", fill="#9ca3af")
+        draw.text((105, 205), "(схема из редактора)", fill="#6b7280")
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=85)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("utf-8")
+
+    def export_html(self, lighting_json, filename_prefix, image=None):
         parsed_json = json.loads(lighting_json)
 
-        i = 255.0 * image[0].cpu().numpy()
-        pil_img = Image.fromarray(np.clip(i, 0, 255).astype(np.uint8))
-        prev_img = pil_img.copy()
-        prev_img.thumbnail((512, 512), Image.Resampling.LANCZOS)
-        buf_prev = io.BytesIO()
-        prev_img.save(buf_prev, format="JPEG", quality=88)
-        b64_prev = "data:image/jpeg;base64," + base64.b64encode(buf_prev.getvalue()).decode("utf-8")
+        if image is not None:
+            i = 255.0 * image[0].cpu().numpy()
+            pil_img = Image.fromarray(np.clip(i, 0, 255).astype(np.uint8))
+            prev_img = pil_img.copy()
+            prev_img.thumbnail((512, 512), Image.Resampling.LANCZOS)
+            buf_prev = io.BytesIO()
+            prev_img.save(buf_prev, format="JPEG", quality=88)
+            b64_prev = "data:image/jpeg;base64," + base64.b64encode(buf_prev.getvalue()).decode("utf-8")
+        else:
+            b64_prev = self._make_placeholder_b64()
 
         base_dir = os.path.dirname(os.path.abspath(__file__))
         with open(os.path.join(base_dir, "template.html"), "r", encoding="utf-8") as tf:
