@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Схема по фото — Схемы света для фотостудии</title>
+<style>
+__CSS_CONTENT__
+</style>
+</head>
+<body>
+
+<div class="toolbar no-print">
+  <button class="btn-print" onclick="window.print()">Печать / Сохранить в PDF (Альбомная)</button>
+</div>
+
+<div class="page">
+  <div class="top-bar">
+    <span id="dt-top"></span>
+    <span>Схемы света для фотостудии — ComfyUI AI Анализ</span>
+  </div>
+
+  <div class="header">
+    <div class="header-left">
+      <h1>Схема по фото</h1>
+      <span class="conf-badge" id="conf-badge">Точность анализа: —%</span>
+    </div>
+    <div class="meta" id="studio-meta"></div>
+  </div>
+
+  <div class="reasoning-box" id="reasoning-box">
+    <b>Обоснование анализа:</b> <span id="reasoning-text">Анализ светотеневого рисунка...</span>
+  </div>
+
+  <div class="visuals">
+    <div class="plan-box" id="plan-container">
+      <div class="zoom-controls no-print">
+        <button class="zoom-btn" onclick="changePlanZoom(1.2)" title="Приблизить">+</button>
+        <button class="zoom-btn" onclick="changePlanZoom(0.83)" title="Отдалить">−</button>
+        <button class="zoom-btn" onclick="resetPlanZoom()" title="По размеру схемы">Авто</button>
+      </div>
+      <canvas id="studio-canvas" width="1280" height="840" style="width:100%;height:100%;display:block;"></canvas>
+    </div>
+
+    <div class="side-col">
+      <div class="side-block">
+        <h3>ИСХОДНИК И 3D-РЕНДЕР СВЕТА</h3>
+        <div class="dual-preview">
+          <div class="preview-card">
+            <img id="ref-photo" src="__IMAGE_DATA_URL__" alt="Исходное фото">
+            <span class="card-badge">Исходник</span>
+          </div>
+          <div class="preview-card">
+            <canvas id="mannequin-canvas" width="360" height="440"></canvas>
+            <span class="card-badge">3D-свет</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="side-block">
+        <h3>ВИД ИЗ КАМЕРЫ</h3>
+        <div class="cam-view">
+          <canvas id="cam-canvas" width="520" height="300" style="width:100%;height:100%;display:block;"></canvas>
+        </div>
+      </div>
+
+      <div class="side-ratios">
+        <h3 class="section-title" style="margin-bottom:5px;">СВЕТ НА МОДЕЛИ</h3>
+        <div id="light-ratios"></div>
+        <p class="muted">Диафрагма в списке — если по ключевому экспонометр даёт <span id="key-f-note"></span> (оценка по закону обратных квадратов).</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-grid">
+    <div>
+      <h3 class="section-title">ПОРЯДОК НА ПЛОЩАДКЕ</h3>
+      <ol class="steps" id="steps-list"></ol>
+    </div>
+
+    <div class="info-block">
+      <h3 class="section-title">КАМЕРА И ЗАМЕТКИ</h3>
+      <p id="camera-specs" style="font-weight:600;color:#111827;margin-bottom:6px;"></p>
+      <p id="camera-notes"></p>
+    </div>
+
+    <div>
+      <h3 class="section-title">ОБОРУДОВАНИЕ</h3>
+      <ul class="gear" id="gear-list"></ul>
+    </div>
+  </div>
+</div>
+
+<script>
+__JS_CONTENT__
+</script>
+</body>
+</html>
