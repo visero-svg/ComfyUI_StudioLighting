@@ -1,0 +1,17 @@
+[project]
+name = "comfyui-studiolighting"
+description = "Analyze studio photography lighting with Ollama Vision models (Qwen3-VL, Qwen2.5-VL), optimize setups via prompt, preview 2D/3D diagrams, and export printable A4 HTML lighting cards."
+version = "1.0.0"
+license = { text = "MIT" }
+dependencies = [
+    "Pillow>=9.5.0",
+    "numpy>=1.24.0"
+]
+
+[project.urls]
+Repository = "https://github.com"
+
+[tool.comfy]
+PublisherId = "visero-svg"
+DisplayName = "ComfyUI_StudioLighting"
+Icon = ""
