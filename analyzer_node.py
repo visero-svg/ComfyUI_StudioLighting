@@ -1,3 +1,4 @@
+from .validator import normalize_and_validate_scheme
 import io
 import json
 import base64
@@ -107,5 +108,5 @@ class StudioLightAnalyzerNode:
         b64_vlm = base64.b64encode(buf_vlm.getvalue()).decode("utf-8")
 
         prompt = ANALYZE_PROMPT_TEMPLATE.replace("{scene_mode}", scene_mode)
-        parsed_json = call_ollama_json(ollama_url, model_name, prompt, b64_image=b64_vlm)
+        parsed_json = normalize_and_validate_scheme(call_ollama_json(ollama_url, model_name, prompt, b64_image=b64_vlm), resolve_occlusion=True)
         return (json.dumps(parsed_json, ensure_ascii=False, indent=2),)

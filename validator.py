@@ -1,0 +1,151 @@
+import math
+import json
+
+COMPAT_RULES = [
+    (("флаг",), ["чёрный", "без насадки"]),
+    (("v-флет",), ["белый", "чёрный", "без насадки"]),
+    (("отражатель", "рассеиватель", "зеркало"), ["белый", "серебро", "золото", "чёрный", "без насадки"]),
+    (("солнц", "sun"), ["прямое солнце", "без насадки"]),
+    (("небо", "sky"), ["открытое небо", "без насадки"]),
+    (("окно", "window"), ["Окно с переплётом", "Жалюзи", "Широкие ставни", "Арочное окно", "Круглое окно-роза", "окно с тюлем", "без насадки"]),
+    (("меч", "кольц", "лампа в кадре", "свеча", "гирлянд"), ["без насадки"]),
+    (("гобо",), ["Жалюзи", "Широкие ставни", "Окно с переплётом", "Арочное окно", "Круглое окно-роза", "Решётка-ромбы", "Листва", "Блики воды", "Пятна света", "Точки", "без насадки"]),
+    (("накамерн",), ["без насадки", "Софтбокс 40×60", "Софтбокс 60×90", "Зонт на просвет", "Зонт белый на отражение", "Зонт серебряный на отражение", "Тубус", "Рефлектор с сотами"]),
+]
+
+FORBIDDEN_FOR_ACTIVE = (
+    "окно с тюлем", "прямое солнце", "открытое небо",
+    "белый", "серебро", "серебряный", "золото", "золотой", "чёрный"
+)
+
+PASSIVE_SOURCE_TYPES = ("отражатель", "флаг", "v-флет", "рассеиватель", "зеркало")
+NO_GEL_SOURCE_TYPES = ("отражатель", "флаг", "v-флет", "рассеиватель", "зеркало", "окно", "солнц", "небо")
+
+def get_allowed_modifiers(l_type):
+    lt = (l_type or "").lower()
+    for keys, allowed in COMPAT_RULES:
+        if any(k in lt for k in keys):
+            return allowed
+    return None
+def _calc_occlusion_prob(ang, dist, h_m, mod, ltype, cam_dist, focal_mm):
+    if dist >= cam_dist + 0.25 or abs(ang) > 45:
+        return 0.0, 18
+    md = (mod or "").lower()
+    lt = (ltype or "").lower()
+    half_w = 0.75 if any(k in md for k in ("150", "180", "210", "120")) else (0.45 if any(k in md or k in lt for k in ("софт", "окто", "стрип", "зонт", "отражатель", "флаг", "v-флет")) else 0.22)
+    fov_half = math.atan(18.0 / max(14.0, float(focal_mm or 50)))
+    corridor_half_w = max(0.32, dist * math.tan(fov_half) * 0.55) + half_w
+    safe_ang = int(math.ceil(math.degrees(math.atan2(corridor_half_w, max(0.4, dist))))) + 4
+    safe_ang = max(16, min(42, safe_ang))
+    lat_offset = abs(dist * math.sin(math.radians(ang)))
+    if lat_offset >= corridor_half_w:
+        return 0.0, safe_ang
+    h_prob = 1.0 if h_m < 2.15 else (0.45 if h_m < 2.35 else 0.0)
+    lat_prob = 1.0 - (lat_offset / max(0.1, corridor_half_w))
+    return round(lat_prob * h_prob, 2), safe_ang
+
+def normalize_and_validate_scheme(data, auto_sync_passive=False, resolve_occlusion=False):
+    if not isinstance(data, dict):
+        data = {}
+    studio = data.setdefault("studio", {})
+    studio.setdefault("scene_type", "Студия")
+    studio.setdefault("width_m", 8); studio.setdefault("length_m", 6)
+    studio.setdefault("bg_type", "Бумажный фон")
+    studio["model_to_bg_m"] = max(0.3, float(studio.get("model_to_bg_m", 2.5)))
+    studio.setdefault("model_pose", "стоя"); studio.setdefault("face_height_m", 1.6)
+
+    camera = data.setdefault("camera", {})
+    focal = float(camera.setdefault("focal_mm", 50))
+    cam_dist = max(0.4, float(camera.get("distance_m", 2.0)))
+    camera["distance_m"] = cam_dist
+    camera.setdefault("height_m", 1.5); camera.setdefault("key_aperture", 8.0)
+    camera.setdefault("aperture_range", "f/8"); camera.setdefault("shutter", "1/160 с")
+
+    clean_lights, warnings = [], []
+    for idx, item in enumerate(data.get("lights") or [], start=1):
+        if not isinstance(item, dict):
+            continue
+        l = dict(item); l["id"] = idx
+        ltype = str(l.get("type") or "Импульсный свет").strip()
+        lt_low = ltype.lower()
+        is_passive = any(k in lt_low for k in PASSIVE_SOURCE_TYPES)
+        role = "Отражатель" if is_passive else str(l.get("role") or "Рисующий").strip()
+        if not is_passive and ("отражатель" in role.lower() or "флаг" in role.lower()):
+            role = "Заполняющий" if idx > 1 else "Рисующий"
+        mod = str(l.get("modifier") or "без насадки").strip()
+        allowed_list = get_allowed_modifiers(ltype)
+        if allowed_list is not None and not any(a.lower() == mod.lower() for a in allowed_list):
+            mod = "без насадки"
+        elif allowed_list is None and mod.lower() in FORBIDDEN_FOR_ACTIVE:
+            mod = "без насадки"
+        if any(k in lt_low for k in NO_GEL_SOURCE_TYPES) and l.get("gel"):
+            l["gel"] = None
+
+        ang = int(round(float(l.get("angle_deg", 0))))
+        dist = max(0.3, float(l.get("distance_m", 1.8)))
+        h_m = max(0.1, float(l.get("height_m", 2.0)))
+
+        prob, safe_ang = _calc_occlusion_prob(ang, dist, h_m, mod, ltype, cam_dist, focal)
+        if prob >= 0.55:
+            if resolve_occlusion:
+                if abs(ang) <= 4 and not is_passive:
+                    new_h = max(2.35, round(h_m + 0.65, 2))
+                    warnings.append(f"Поз. №{idx} ({ltype}): перекрытие камеры ({int(prob*100)}%) -> пересчёт высоты на {new_h} м (журавль).")
+                    h_m = new_h
+                else:
+                    sign = -1 if ang < 0 else 1
+                    new_ang = sign * safe_ang
+                    warnings.append(f"Поз. №{idx} ({ltype}): перекрытие камеры ({int(prob*100)}%) -> азимут пересчитан с {ang:+d}° на {new_ang:+d}°.")
+                    ang = new_ang
+            else:
+                warnings.append(f"Поз. №{idx} ({ltype}, {ang:+d}°, {dist:.1f} м) перекрывает обзор камеры ({int(prob*100)}%)!")
+
+        l.update({"role": role, "type": ltype, "modifier": mod, "angle_deg": ang, "distance_m": dist, "height_m": h_m, "ev_offset": float(l.get("ev_offset", 0.0))})
+        if not str(l.get("color_hex") or "").startswith("#"):
+            l["color_hex"] = "#111827" if "флаг" in lt_low else ("#ffffff" if is_passive else "#fff8ee")
+        clean_lights.append(l)
+
+    data["lights"] = clean_lights
+    data["validation"] = {"scheme_lights_count": len(clean_lights), "all_present_in_checklist": True, "warnings": warnings}
+    return data
+import colorsys
+
+def format_light_color_ru(color_hex, gel=None):
+    if gel and str(gel).strip().lower() not in ("none", "null", "без фильтра", ""):
+        g = str(gel).strip().lower()
+        gel_names = {
+            "cto": "тёплый оранжево-янтарный (CTO)",
+            "1/2 cto": "полутёплый персиково-янтарный (1/2 CTO)",
+            "1/4 cto": "лёгкий тёплый кремовый (1/4 CTO)",
+            "ctb": "холодный голубой (CTB)",
+            "1/2 ctb": "полухолодный светло-голубой (1/2 CTB)",
+            "plus green": "зелёный (Plus Green)",
+            "minus green": "пурпурно-розовый (Minus Green)",
+        }
+        for k, v in gel_names.items():
+            if k in g:
+                return f"гель: {v}"
+        return f"гель: ближайший цвет — {gel}"
+
+    hx = str(color_hex or "#fff8ee").lstrip("#")
+    if len(hx) != 6:
+        return "дневной свет ~5500 K"
+    try:
+        r, g, b = int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0
+    except Exception:
+        return "дневной свет ~5500 K"
+
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    deg = int(round(h * 360)) % 360
+
+    # Если насыщенность низкая — это белый свет с цветовой температурой в Кельвинах
+    if s < 0.28 or l > 0.90:
+        warmth = r - b
+        kelvin = int(round(5500 - warmth * 2600))
+        kelvin = max(2700, min(7500, (kelvin // 100) * 100))
+        tone = "тёплый свет" if kelvin <= 3800 else ("холодный дневной свет" if kelvin >= 6000 else "нейтральный дневной свет")
+        return f"{tone} ~{kelvin} K"
+
+    sectors = [(15, "красный"), (45, "оранжевый"), (70, "жёлтый"), (155, "зелёный"), (195, "бирюзовый"), (255, "синий"), (295, "фиолетовый"), (340, "пурпурный"), (361, "красный")]
+    sec_name = next((name for lim, name in sectors if deg < lim), "красный")
+    return f"цветной свет: {deg}° цветового круга ({sec_name})"

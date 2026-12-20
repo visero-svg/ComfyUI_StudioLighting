@@ -1,3 +1,4 @@
+from .validator import normalize_and_validate_scheme
 import json
 
 DEFAULT_SCHEME = {
@@ -62,7 +63,7 @@ class StudioLightEditorNode:
         raw = (edited_json or "").strip()
         if raw:
             try:
-                parsed = json.loads(raw)
+                parsed = normalize_and_validate_scheme(json.loads(raw))
                 res_str = json.dumps(parsed, ensure_ascii=False, indent=2)
                 return {"ui": {"upstream_json": [lighting_json or res_str]}, "result": (res_str,)}
             except Exception:
@@ -70,7 +71,7 @@ class StudioLightEditorNode:
 
         if lighting_json and lighting_json.strip():
             try:
-                parsed = json.loads(lighting_json)
+                parsed = normalize_and_validate_scheme(json.loads(lighting_json))
                 res_str = json.dumps(parsed, ensure_ascii=False, indent=2)
                 return {"ui": {"upstream_json": [res_str]}, "result": (res_str,)}
             except Exception:

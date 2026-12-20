@@ -3,6 +3,7 @@ import math
 from PIL import Image, ImageDraw
 import numpy as np
 import torch
+from .validator import normalize_and_validate_scheme
 
 class StudioLightVisualizerNode:
     @classmethod
@@ -32,7 +33,8 @@ class StudioLightVisualizerNode:
         if not col.startswith("#") or len(col) not in (4, 7):
             col = "#111827"
 
-        theta = math.atan2(ty - ly, tx - lx)
+        aim = l_data.get("aim_deg")
+        theta = math.radians(float(aim) - 90.0) if isinstance(aim, (int, float)) else math.atan2(ty - ly, tx - lx)
 
         if "солнц" in ltype or "sun" in ltype:
             for k in range(12):
@@ -43,37 +45,47 @@ class StudioLightVisualizerNode:
             return
 
         if "окно" in ltype or "небо" in ltype or "window" in ltype or "sky" in ltype:
-            beam = [self._rot_pt(lx, ly, 6, -46, theta), self._rot_pt(lx, ly, 6, 46, theta), self._rot_pt(lx, ly, 95, 22, theta), self._rot_pt(lx, ly, 95, -22, theta)]
+            beam = [self._rot_pt(lx, ly, 6, -46, theta), self._rot_pt(lx, ly, 6, 46, theta), self._rot_pt(lx, ly, 110, 26, theta), self._rot_pt(lx, ly, 110, -26, theta)]
             draw.polygon(beam, fill="#e0f2fe")
             win = [self._rot_pt(lx, ly, -6, -52, theta), self._rot_pt(lx, ly, 6, -52, theta), self._rot_pt(lx, ly, 6, 52, theta), self._rot_pt(lx, ly, -6, 52, theta)]
             draw.polygon(win, fill="#bae6fd", outline="#0284c7", width=2)
-            for off in (-18, 18):
-                draw.line([self._rot_pt(lx, ly, -6, off, theta), self._rot_pt(lx, ly, 6, off, theta)], fill="#0284c7", width=2)
             draw.ellipse([lx - 13, ly - 13, lx + 13, ly + 13], fill="#0369a1", outline="#ffffff", width=2)
             draw.text((lx - 4, ly - 6), lid, fill="#ffffff")
             return
 
-        if "отражатель" in role or "отражатель" in ltype or "флаг" in ltype or "reflector" in ltype:
-            is_flag = "флаг" in ltype or "чёрн" in mod or "черн" in mod
-            panel = [self._rot_pt(lx, ly, -5, -34, theta), self._rot_pt(lx, ly, 5, -34, theta), self._rot_pt(lx, ly, 5, 34, theta), self._rot_pt(lx, ly, -5, 34, theta)]
-            draw.polygon(panel, fill="#1f2937" if is_flag else "#ffffff", outline="#111827", width=3)
+        if "v-флет" in ltype:
+            p1, p2, p3 = self._rot_pt(lx, ly, 14, -34, theta), self._rot_pt(lx, ly, -10, 0, theta), self._rot_pt(lx, ly, 14, 34, theta)
+            draw.line([p1, p2, p3], fill="#111827" if "чёрн" in mod else "#64748b", width=5)
             draw.ellipse([lx - 13, ly - 13, lx + 13, ly + 13], fill="#f3f4f6", outline="#111827", width=2)
             draw.text((lx - 4, ly - 6), lid, fill="#111827")
             return
 
-        is_wide = any(k in mod for k in ("софт", "окто", "стрип", "зонт", "панел", "soft", "octo"))
-        fh = 28 if is_wide else 18
-        cone = [self._rot_pt(lx, ly, 12, -fh, theta), self._rot_pt(lx, ly, 12, fh, theta), self._rot_pt(lx, ly, 75, 14, theta), self._rot_pt(lx, ly, 75, -14, theta)]
-        draw.polygon(cone, fill="#fef9c3")
+        if "отражатель" in role or "отражатель" in ltype or "флаг" in ltype or "рассеиватель" in ltype:
+            is_flag = "флаг" in ltype or "чёрн" in mod or "черн" in mod
+            fill_c = "#18181b" if is_flag else ("#cbd5e1" if "серебр" in mod else ("#fde047" if "золот" in mod else "#ffffff"))
+            panel = [self._rot_pt(lx, ly, -5, -36, theta), self._rot_pt(lx, ly, 5, -36, theta), self._rot_pt(lx, ly, 5, 36, theta), self._rot_pt(lx, ly, -5, 36, theta)]
+            draw.polygon(panel, fill=fill_c, outline="#c8372d" if is_flag else "#111827", width=3)
+            draw.ellipse([lx - 13, ly - 13, lx + 13, ly + 13], fill="#111827" if is_flag else "#f3f4f6", outline="#c8372d" if is_flag else "#111827", width=2)
+            draw.text((lx - 4, ly - 6), lid, fill="#ffffff" if is_flag else "#111827")
+            return
+
+        is_narrow = any(k in mod for k in ("тубус", "10°", "20°"))
+        is_wide = any(k in mod for k in ("софт", "окто", "стрип", "зонт", "панел", "парабол"))
+        fh = 30 if is_wide else (12 if is_narrow else 20)
+        end_w = 12 if is_narrow else (44 if is_wide else 24)
+        cone = [self._rot_pt(lx, ly, 12, -fh, theta), self._rot_pt(lx, ly, 12, fh, theta), self._rot_pt(lx, ly, 105, end_w, theta), self._rot_pt(lx, ly, 105, -end_w, theta)]
+        draw.polygon(cone, fill="#fef3c7")
         housing = [self._rot_pt(lx, ly, -12, -10, theta), self._rot_pt(lx, ly, 12, -fh, theta), self._rot_pt(lx, ly, 12, fh, theta), self._rot_pt(lx, ly, -12, 10, theta)]
         draw.polygon(housing, fill="#1f2937", outline=col, width=3)
-        draw.line([self._rot_pt(lx, ly, 12, -fh, theta), self._rot_pt(lx, ly, 12, fh, theta)], fill="#ffffff", width=4)
+        draw.line([self._rot_pt(lx, ly, 12, -fh, theta), self._rot_pt(lx, ly, 12, fh, theta)], fill="#ffffff", width=3)
+        if "тарелка" in mod:
+            draw.line([self._rot_pt(lx, ly, 16, -9, theta), self._rot_pt(lx, ly, 16, 9, theta)], fill="#cbd5e1", width=4)
         draw.ellipse([lx - 13, ly - 13, lx + 13, ly + 13], fill="#111827", outline=col, width=3)
         draw.text((lx - 4, ly - 6), lid, fill="#ffffff")
     def _render_3d_mannequin(self, studio, lights):
         W, H = 512, 512
         y_grid, x_grid = np.mgrid[0:H, 0:W].astype(np.float32)
-        cx, cy = W / 2.0, H * 0.42
+        cx, cy = W / 2.0, H * 0.43
         nx, ny = (x_grid - cx) / (W * 0.27), -(y_grid - cy) / (H * 0.30)
         d2 = nx * nx + ny * ny
         snx, sny = (x_grid - cx) / (W * 0.46), -(y_grid - (H * 0.92)) / (H * 0.24)
@@ -88,19 +100,22 @@ class StudioLightVisualizerNode:
         face_h = float(studio.get("face_height_m", 1.6))
 
         for l in lights:
+            if l.get("is_off"):
+                continue
             az = math.radians(float(l.get("angle_deg", 0)))
             dist = max(0.1, float(l.get("distance_m", 2.0)))
-            el = math.atan2(float(l.get("height_m", 2.0)) - face_h, dist)
+            el = math.radians(float(l["tilt_deg"])) if isinstance(l.get("tilt_deg"), (int, float)) else math.atan2(float(l.get("height_m", 2.0)) - face_h, dist)
             lx, ly, lz = math.sin(az) * math.cos(el), math.sin(el), math.cos(az) * math.cos(el)
             intensity = math.pow(2.0, float(l.get("ev_offset", 0.0)))
             hx = (l.get("color_hex") or "#ffffff").lstrip("#")
             lr, lg, lb = (int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0) if len(hx) == 6 else (1.0, 1.0, 1.0)
             dot = np.maximum(0.0, cur_nx * lx + cur_ny * ly + nz * lz)
-            r += dot * intensity * lr * 0.85
-            g += dot * intensity * lg * 0.85
-            b += dot * intensity * lb * 0.85
+            if "флаг" in str(l.get("type", "")).lower():
+                r -= dot * 0.14; g -= dot * 0.14; b -= dot * 0.14
+            else:
+                r += dot * intensity * lr * 0.85; g += dot * intensity * lg * 0.85; b += dot * intensity * lb * 0.85
 
-        bg_lights = [l for l in lights if "фон" in l.get("role", "").lower()]
+        bg_lights = [l for l in lights if "фон" in l.get("role", "").lower() and not l.get("is_off")]
         bg_int = max(0.15, math.pow(2.0, float(bg_lights[0].get("ev_offset", -1.5))) * 0.45) if bg_lights else 0.25
 
         out = np.zeros((H, W, 3), dtype=np.float32)
@@ -110,7 +125,7 @@ class StudioLightVisualizerNode:
         return torch.from_numpy(out)[None,]
 
     def render_diagram(self, lighting_json, zoom=1.0):
-        data = json.loads(lighting_json)
+        data = normalize_and_validate_scheme(json.loads(lighting_json))
         studio, camera, lights = data.get("studio", {}), data.get("camera", {}), data.get("lights", [])
         W, H = 900, 650
         img = Image.new("RGB", (W, H), "#fafafa")
@@ -150,14 +165,14 @@ class StudioLightVisualizerNode:
         draw.text((cx + 24, cam_y - 12), f"Camera {camera.get('focal_mm', 50)}mm", fill="#374151")
         draw.text((cx + 24, cam_y + 2), f"~ {cam_dist:.2f} m", fill="#111827")
 
-        role_en = {"Рисующий": "Key", "Заполняющий": "Fill", "На фон": "Background", "Акцент": "Accent/Rim", "Отражатель": "Reflector"}
+        role_en = {"Рисующий": "Key", "Заполняющий": "Fill", "Контровой": "Rim", "На волосы": "Hair", "На фон": "Background", "Акцент": "Accent", "Отражатель": "Reflector"}
         for l in lights:
             ang, dist = float(l.get("angle_deg", 0)), float(l.get("distance_m", 2.0))
             col = l.get("color_hex") if str(l.get("color_hex")).startswith("#") and len(str(l.get("color_hex"))) in (4, 7) else "#9ca3af"
             lx, ly = int(cx + math.sin(math.radians(ang)) * dist * scale), int(model_y + math.cos(math.radians(ang)) * dist * scale)
             draw.line([(cx, model_y), (lx, ly)], fill=col, width=2)
             self._draw_light_symbol(draw, lx, ly, cx, model_y, l)
-            tx, ty = (lx - 115, ly - 12) if (abs(ang) < 8 and dist > 0) else (lx - 32, ly + 32)
+            tx, ty = (lx - 115, ly - 12) if (abs(ang) < 8 and dist > 0) else (lx - 32, ly + 36)
             draw.text((tx, ty), f"{role_en.get(l.get('role', 'Light'), l.get('role', 'Light'))} ({ang:+.0f} deg)", fill="#374151")
             draw.text((tx, ty + 14), f"{dist:.2f} m", fill="#111827")
 

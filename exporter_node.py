@@ -1,3 +1,4 @@
+from .validator import normalize_and_validate_scheme
 import os
 import io
 import time
@@ -42,7 +43,7 @@ class StudioLightHtmlExporterNode:
         return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("utf-8")
 
     def export_html(self, lighting_json, filename_prefix, image=None):
-        parsed_json = json.loads(lighting_json)
+        parsed_json = normalize_and_validate_scheme(json.loads(lighting_json))
 
         if image is not None:
             i = 255.0 * image[0].cpu().numpy()
