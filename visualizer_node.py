@@ -108,11 +108,17 @@ class StudioLightVisualizerNode:
         for l in lights:
             if l.get("is_off"):
                 continue
-            az = math.radians(float(l.get("angle_deg", 0)))
+            az_deg = float(l.get("angle_deg", 0)); az = math.radians(az_deg)
             dist = max(0.1, float(l.get("distance_m", 2.0)))
             el = math.radians(float(l["tilt_deg"])) if isinstance(l.get("tilt_deg"), (int, float)) else math.atan2(float(l.get("height_m", 2.0)) - face_h, dist)
             lx, ly, lz = math.sin(az) * math.cos(el), math.sin(el), math.cos(az) * math.cos(el)
-            intensity = math.pow(2.0, float(l.get("ev_offset", 0.0)))
+            to_model_deg = ((-az_deg + 540.0) % 360.0) - 180.0
+            aim_deg = float(l["aim_deg"]) if isinstance(l.get("aim_deg"), (int, float)) else to_model_deg
+            diff_deg = abs(((aim_deg - to_model_deg + 540.0) % 360.0) - 180.0)
+            mod_s = str(l.get("modifier", "")).lower()
+            half_b = 12.0 if ("тубус" in mod_s or "10°" in mod_s) else (48.0 if any(k in mod_s for k in ("окто", "зонт", "шар")) else 32.0)
+            beam_k = max(0.15, 1.0 - 0.35 * ((diff_deg / half_b) ** 2)) if diff_deg <= half_b else 0.65 * math.exp(-(((diff_deg - half_b) / 18.0) ** 2))
+            intensity = math.pow(2.0, float(l.get("ev_offset", 0.0))) * beam_k
             hx = (l.get("color_hex") or "#ffffff").lstrip("#")
             lr, lg, lb = (int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0) if len(hx) == 6 else (1.0, 1.0, 1.0)
             dot = np.maximum(0.0, cur_nx * lx + cur_ny * ly + nz * lz)

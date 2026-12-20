@@ -57,6 +57,88 @@ def normalize_ev_to_key(lights):
         rel = round(float(l.get("ev_offset", 0.0)) - base_ev, 1)
         l["ev_offset"] = max(-7.0, min(7.0, rel))
 
+def enforce_scene_mode_consistency(data):
+    studio = data.get("studio") or {}
+    st_low = str(studio.get("scene_type", "")).lower()
+    lights = list(data.get("lights") or [])
+    if not lights:
+        return
+
+    key_l = next((l for l in lights if "рисующ" in str(l.get("role", "")).lower()), lights[0])
+    bg_low = str(studio.get("bg_type", "")).lower()
+
+    if "улиц" in st_low or "солнц" in st_low or "интерьер" in st_low or "окн" in st_low:
+        is_sun = "улиц" in st_low or "солнц" in st_low
+        if "бумаж" in bg_low or "циклорам" in bg_low:
+            studio["bg_type"] = "Улица / открытое пространство" if is_sun else "Интерьер помещения"
+        key_l["type"] = "Солнце" if is_sun else "Окно (естественный свет)"
+        key_l["modifier"] = "без насадки" if is_sun else "Окно с переплётом"
+        key_l["gel"] = None
+
+        kept = []
+        for l in lights:
+            lt_low = str(l.get("type", "")).lower()
+            is_nat_or_pas = any(k in lt_low for k in ("солнц", "окн", "небо", "отражатель", "флаг", "v-флет", "рассеиватель"))
+            if l is key_l or is_nat_or_pas:
+                kept.append(l)
+            elif "заполн" in str(l.get("role", "")).lower():
+                l["type"] = "Отражатель"
+                l["modifier"] = "белый"
+                l["gel"] = None
+                kept.append(l)
+            elif float(l.get("ev_offset", 0.0)) > 0.3:
+                kept.append(l)
+        data["lights"] = kept
+
+    elif "ноч" in st_low or "неон" in st_low:
+        if "бел" in bg_low or "светл" in bg_low:
+            studio["bg_type"] = "Тёмный ночной фон"
+        neon_cols = ["#ff2d95", "#2ad4c8", "#2f6bff", "#a259ff"]
+        for i, l in enumerate(lights):
+            lt_low = str(l.get("type", "")).lower()
+            if any(k in lt_low for k in PASSIVE_SOURCE_TYPES):
+                continue
+            if "импульс" in lt_low or "вспышк" in lt_low:
+                mod_low = str(l.get("modifier", "")).lower()
+                if "стрип" in mod_low or "без насадки" in mod_low:
+                    l["type"] = "Световой меч"
+                    l["modifier"] = "без насадки"
+                elif "софт" in mod_low or "окто" in mod_low:
+                    l["type"] = "LED-панель"
+                else:
+                    l["type"] = "Постоянный свет"
+            if str(l.get("color_hex", "")).lower() in ("#fff8ee", "#ffffff", "#f0f9ff", ""):
+                l["color_hex"] = neon_cols[i % len(neon_cols)]
+
+def enforce_single_sun_rule(data):
+    lights = data.get("lights") or []
+    if not lights:
+        return
+    st_low = str((data.get("studio") or {}).get("scene_type", "")).lower()
+    warnings = data.setdefault("validation", {}).setdefault("warnings", [])
+    suns = [l for l in lights if "солнц" in str(l.get("type", "")).lower() or "sun" in str(l.get("type", "")).lower()]
+    if len(suns) <= 1:
+        return
+
+    # Оставляем одно главное Солнце (рисующее или с максимальным EV), остальные переводим в отражатель / заполнение
+    primary_sun = next((s for s in suns if "рисующ" in str(s.get("role", "")).lower()), max(suns, key=lambda x: float(x.get("ev_offset", 0.0))))
+    converted = []
+    for s in suns:
+        if s is primary_sun:
+            continue
+        if "улиц" in st_low or "интерьер" in st_low or "окн" in st_low or "заполн" in str(s.get("role", "")).lower():
+            s["type"] = "Отражатель"
+            s["role"] = "Отражатель"
+            s["modifier"] = "белый"
+        else:
+            s["type"] = "Постоянный свет"
+            s["modifier"] = "без насадки"
+        s["gel"] = None
+        converted.append(f"№{s.get('id')} -> {s['type']}")
+
+    if converted:
+        warnings.append(f"Проверка природы света: в сцене не может быть более одного «Солнца» ({', '.join(converted)}).")
+
 def normalize_and_validate_scheme(data, auto_sync_passive=False, resolve_occlusion=False):
     if not isinstance(data, dict):
         data = {}

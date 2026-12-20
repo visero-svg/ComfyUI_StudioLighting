@@ -47,9 +47,10 @@ class StudioLightEditorNode:
         return {
             "required": {
                 "edited_json": ("STRING", {"multiline": True, "default": ""}),
+                "use_edited_only": ("BOOLEAN", {"default": False, "label_on": "Только из редактора (без AI)", "label_off": "Полный цикл (с AI)"}),
             },
             "optional": {
-                "lighting_json": ("STRING", {"forceInput": True}),
+                "lighting_json": ("STRING", {"forceInput": True, "lazy": True}),
             }
         }
 
@@ -59,7 +60,14 @@ class StudioLightEditorNode:
     OUTPUT_NODE = True
     CATEGORY = "StudioLighting"
 
-    def apply_edits(self, edited_json, lighting_json=None):
+    def check_lazy_status(self, edited_json, use_edited_only=False, lighting_json=None):
+        if use_edited_only and (edited_json or "").strip():
+            return []
+        if lighting_json is None:
+            return ["lighting_json"]
+        return []
+
+    def apply_edits(self, edited_json, use_edited_only=False, lighting_json=None):
         raw = (edited_json or "").strip()
         if raw:
             try:

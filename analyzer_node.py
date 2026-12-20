@@ -120,7 +120,17 @@ class StudioLightAnalyzerNode:
         cv_report = cv_report if (cv_report and cv_report.strip()) else auto_cv
         prompt = prompt + "\n\n" + cv_report + "\nОбязательно опирайся на эти замеры при выборе углов, контраста EV, размера насадок и параметров камеры."
         # ИТЕРАЦИЯ 1: Быстрый визуальный проход (только геометрия сцены и приборы, минимум токенов)
+        is_manual_scene = scene_mode and "auto" not in scene_mode.lower()
+        mode_extra = ""
+        if is_manual_scene:
+            sm_low = scene_mode.lower()
+            if "улиц" in sm_low or "окн" in sm_low or "солнц" in sm_low:
+                mode_extra = " ПРИОРИТЕТ ЕСТЕСТВЕННОГО СВЕТА: использование любых искусственных осветительных приборов имеет НИЗКИЙ приоритет! Опирайся на Солнце / Окно и пассивные отражатели/флаги, не добавляй лишние вспышки или LED без крайней необходимости."
+            elif "неон" in sm_low or "ноч" in sm_low:
+                mode_extra = " ПРИОРИТЕТ ПОСТОЯННОГО СВЕТА: отдавай предпочтение приборам постоянного света (LED-панель, Световой меч, Постоянный свет, Френель) с цветными акцентами вместо импульсных вспышек."
+        mode_rule = f"ОБЯЗАТЕЛЬНЫЙ РЕЖИМ СЪЁМКИ (выбран пользователем): «{scene_mode}». Тип сцены scene_type ДОЛЖЕН быть «{scene_mode}».{mode_extra}\n" if is_manual_scene else ""
         iter1_prompt = (
+            mode_rule +
             "ПРИОРИТЕТ ЛИЦА: вычисляй углы, высоту, жёсткость насадок и контраст в первую очередь по светотени и бликам на ЛИЦЕ модели (игнорируя тёмную или светлую одежду). Изучи блики в глазах, тень под носом, контур от светлого фона и опиши РЕАЛЬНУЮ схему света на этом кадре.\n"
             "ЗАПРЕЩЕНО копировать стандартные значения — вычисли реальные углы (-180..+180), дистанции (м), высоты (м) и насадки именно для этого фото.\n"
             "Верни JSON строго по структуре (подставь реальные значения вместо <...>):\n"
@@ -133,7 +143,7 @@ class StudioLightAnalyzerNode:
         raw_step1 = call_ollama_json(ollama_url, model_name, iter1_prompt, b64_image=b64_vlm)
 
         # ИТЕРАЦИЯ 2: Быстрый текстовый проход без картинки (обоснование, студийный аналог и детализация)
-        iter2_prompt = (
+        iter2_prompt = (mode_rule + 
             "На основе первичной детекции и CV-замеров оформи полный JSON схемы освещения (reasoning в 2-3 предложениях, studio_equivalent в 2 предложениях, без HEX-кодов в тексте).\n"
             f"Первичная детекция: {json.dumps(raw_step1, ensure_ascii=False)}\n{cv_report}\n"
             'Формат: {"analysis":{"reasoning":"...","confidence_pct":90},"studio":{"scene_type":"...","width_m":8,"length_m":6,"bg_type":"...","model_to_bg_m":2.5,"model_pose":"стоя","face_height_m":1.6},"camera":{"focal_mm":50,"distance_m":2.0,"height_m":1.5,"key_aperture":8.0,"aperture_range":"f/8","shutter":"1/160 с","notes":"..."},"lights":[...],"studio_equivalent":"..."}'
@@ -156,5 +166,7 @@ class StudioLightAnalyzerNode:
         parsed_json = enforce_aperture_light_type(parsed_json)
         parsed_json = verify_scheme_against_reference(parsed_json, image)
         parsed_json = compute_photometric_evs(parsed_json, image)
+        if is_manual_scene:
+            parsed_json.setdefault("studio", {})["scene_type"] = scene_mode
         parsed_json = normalize_and_validate_scheme(parsed_json, resolve_occlusion=True)
         return (json.dumps(parsed_json, ensure_ascii=False, indent=2),)

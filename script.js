@@ -396,6 +396,23 @@ function renderStepsAndStats() {
   if (hasFlash) addListItem(gEl, "Радиосинхронизатор на камеру");
   addListItem(gEl, `✓ Проверено: все ${DATA.lights.length} источников схемы учтены в чек-листе`);
 }
+function getBeamToModelFactor(l, opt) {
+  if (opt.isNeg) return 1.0;
+  const lt = (l.type || "").toLowerCase();
+  if (lt.includes("солнц") || lt.includes("небо")) return 1.0;
+  const toModelDeg = ((-Number(l.angle_deg || 0) + 540) % 360) - 180;
+  const aimDeg = (typeof l.aim_deg === "number") ? l.aim_deg : toModelDeg;
+  const diffDeg = Math.abs(((aimDeg - toModelDeg + 540) % 360) - 180);
+  const halfBeam = Math.max(8, (opt.beamDeg || 65) * 0.5);
+  if (diffDeg <= halfBeam) {
+    const x = diffDeg / halfBeam;
+    return Math.max(0.15, 1.0 - 0.35 * x * x);
+  }
+  const edge = Math.max(10, (opt.softness || 0.3) * 35 + 8);
+  const k = (diffDeg - halfBeam) / edge;
+  return 0.65 * Math.exp(-k * k);
+}
+
 function render3DMannequin() {
   const c = document.getElementById("mannequin-canvas"), ctx = c.getContext("2d"), w = c.width, h = c.height, img = ctx.createImageData(w, h), d = img.data;
   const fh = DATA.studio.face_height_m || 1.6;
@@ -411,7 +428,7 @@ function render3DMannequin() {
       ? (l.tilt_deg * Math.PI) / 180
       : Math.atan2((l.height_m || 2.0) - fh, Math.max(0.2, l.distance_m || 2.0));
     const hx = (l.color_hex || "#ffffff").replace("#", "");
-    const toModelDeg = Math.atan2(-Math.sin(az), -Math.cos(az)) * 180 / Math.PI;
+    const toModelDeg = Math.atan2(-Math.sin(az), Math.cos(az)) * 180 / Math.PI;
     const aimDeg = (typeof l.aim_deg === "number") ? l.aim_deg : toModelDeg;
 
     let diffDeg = Math.abs(aimDeg - toModelDeg);

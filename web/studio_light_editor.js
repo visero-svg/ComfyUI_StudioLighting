@@ -255,6 +255,33 @@ function openStudioEditorModal(node, jsonWidget) {
   return { beamDeg: 82, wrap: 0.30, specPow: 15, specAmp: 0.24, gobo: null, isNeg: false };
 }
 
+function getBeamToModelFactor(l, opt) {
+  if (opt.isNeg) return 1.0;
+  const lt = (l.type || "").toLowerCase();
+  if (lt.includes("солнц") || lt.includes("небо")) return 1.0;
+  // Угол от прибора к модели: если прибор стоит на angle_deg, вектор к модели направлен на (angle_deg + 180)
+  const toModelDeg = ((-Number(l.angle_deg || 0) + 540) % 360) - 180;
+  const aimDeg = (typeof l.aim_deg === "number") ? l.aim_deg : toModelDeg;
+  const diffDeg = Math.abs(((aimDeg - toModelDeg + 540) % 360) - 180);
+  const halfBeam = Math.max(8, (opt.beamDeg || 65) * 0.5);
+  if (diffDeg <= halfBeam) {
+    const x = diffDeg / halfBeam;
+    return Math.max(0.15, 1.0 - 0.35 * x * x);
+  }
+  const edge = Math.max(10, (opt.softness || 0.3) * 35 + 8);
+  const k = (diffDeg - halfBeam) / edge;
+  return 0.65 * Math.exp(-k * k);
+}
+
+function applyEditorSCurve(v, scale) {
+  const x = Math.max(0, Math.min(1.5, v));
+  const n = Math.min(1, x);
+  // S-образная кривая (усиление контраста в средних тонах и углубление теней)
+  const s = n * n * (3 - 2 * n);
+  const blended = n * 0.25 + s * 0.75;
+  return Math.max(0, Math.min(255, Math.round(blended * scale)));
+}
+
 function render3DPreview() {
   const ctx = prevCvs.getContext("2d"), w = prevCvs.width, h = prevCvs.height;
   const img = ctx.createImageData(w, h), d = img.data, fh = state.studio.face_height_m || 1.6;
@@ -273,7 +300,7 @@ function render3DPreview() {
       ? (l.tilt_deg * Math.PI) / 180
       : Math.atan2((l.height_m || 2) - fh, Math.max(0.2, l.distance_m || 2));
     const hx = (l.color_hex || "#ffffff").replace("#", "");
-    const toModelDeg = Math.atan2(-Math.sin(az), -Math.cos(az)) * 180 / Math.PI;
+    const toModelDeg = Math.atan2(-Math.sin(az), Math.cos(az)) * 180 / Math.PI;
     const aimDeg = (typeof l.aim_deg === "number") ? l.aim_deg : toModelDeg;
 
     let diffDeg = Math.abs(aimDeg - toModelDeg);

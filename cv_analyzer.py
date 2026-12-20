@@ -174,6 +174,29 @@ def verify_scheme_against_reference(data, image_tensor):
             warnings.append(f"Сверка с референсом: убран фоновый свет (фон на фото тёмный: {ref_bg_ev:+.2f} EV).")
             score -= 10
 
+    # Проверка по отбрасываемой тени модели на фоне/полу (тень всегда противоположна рисующему свету)
+    sh_band = lum[int(h * 0.25):int(h * 0.85), :]
+    bg_ref_l = float(np.percentile(lum[bg_mask], 70)) + 1e-4
+    left_strip = sh_band[:, int(w * 0.08):int(w * 0.28)]
+    right_strip = sh_band[:, int(w * 0.72):int(w * 0.92)]
+    l_dark_ratio = float(np.mean(left_strip < bg_ref_l * 0.58))
+    r_dark_ratio = float(np.mean(right_strip < bg_ref_l * 0.58))
+    has_cast_shadow = max(l_dark_ratio, r_dark_ratio) > 0.22 and abs(l_dark_ratio - r_dark_ratio) > 0.12
+
+    if key_l and has_cast_shadow:
+        ang = float(key_l.get("angle_deg", 0))
+        # Тень слева от модели (l_dark_ratio > r_dark_ratio) => рисующий свет справа (angle_deg > 0)
+        if l_dark_ratio > r_dark_ratio and ang < -10:
+            key_l["angle_deg"] = int(abs(ang))
+            warnings.append(f"Проверка по тени модели: тень падает влево -> рисующий свет перенесён направо ({key_l['angle_deg']:+d}°).")
+            score -= 10
+        elif r_dark_ratio > l_dark_ratio and ang > 10:
+            key_l["angle_deg"] = -int(abs(ang))
+            warnings.append(f"Проверка по тени модели: тень падает вправо -> рисующий свет перенесён налево ({key_l['angle_deg']:+d}°).")
+            score -= 10
+        else:
+            warnings.append(f"Проверка по тени модели: направление тени ({'влево' if l_dark_ratio > r_dark_ratio else 'вправо'}) подтверждает позицию рисующего света.")
+
     data.setdefault("analysis", {})["reference_match_pct"] = max(60, score)
     return data
 def compute_photometric_evs(data, image_tensor):
