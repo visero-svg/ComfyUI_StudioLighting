@@ -128,6 +128,9 @@ function openStudioEditorModal(node, jsonWidget) {
   overlay.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:10000;display:flex;align-items:center;justify-content:center;font-family:sans-serif;";
   const modal = document.createElement("div");
   modal.style.cssText = "width:1120px;max-width:96vw;height:740px;max-height:94vh;background:#18181b;color:#f4f4f5;border:1px solid #3f3f46;border-radius:10px;display:flex;flex-direction:column;overflow:hidden;";
+      const pCvs2 = modal.querySelectorAll("canvas").item(1); if (pCvs2 && pCvs2.parentElement) pCvs2.parentElement.style.width = "320px";
+      if (pCvs2) { pCvs2.width = 240; pCvs2.height = 240; }
+      if (pCvs2) { pCvs2.style.width = "240px"; pCvs2.style.height = "240px"; }
 
   const header = document.createElement("div");
   header.style.cssText = "padding:12px 18px;background:#09090b;border-bottom:1px solid #27272a;display:flex;justify-content:space-between;align-items:center;";
@@ -141,9 +144,15 @@ function openStudioEditorModal(node, jsonWidget) {
     isFs = !isFs;
     if (isFs) {
       modal.style.cssText = "width:100vw;max-width:100vw;height:100vh;max-height:100vh;background:#18181b;color:#f4f4f5;border:none;border-radius:0;display:flex;flex-direction:column;overflow:hidden;";
+      const pCvs = modal.querySelectorAll("canvas").item(1); if (pCvs && pCvs.parentElement) pCvs.parentElement.style.width = "380px";
+      if (pCvs) { pCvs.width = 340; pCvs.height = 340; }
+      if (pCvs) { pCvs.style.width = "340px"; pCvs.style.height = "340px"; }
       btnFs.textContent = "🗗 Свернуть";
     } else {
       modal.style.cssText = "width:1120px;max-width:96vw;height:740px;max-height:94vh;background:#18181b;color:#f4f4f5;border:1px solid #3f3f46;border-radius:10px;display:flex;flex-direction:column;overflow:hidden;";
+      const pCvs2 = modal.querySelectorAll("canvas").item(1); if (pCvs2 && pCvs2.parentElement) pCvs2.parentElement.style.width = "320px";
+      if (pCvs2) { pCvs2.width = 240; pCvs2.height = 240; }
+      if (pCvs2) { pCvs2.style.width = "240px"; pCvs2.style.height = "240px"; }
       btnFs.textContent = "⛶ Во весь экран";
     }
     requestAnimationFrame(() => {
@@ -190,7 +199,7 @@ function openStudioEditorModal(node, jsonWidget) {
 
   const rightCol = document.createElement("div"); rightCol.style.cssText = "background:#18181b;border-left:1px solid #27272a;padding:12px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;";
   const prevBox = document.createElement("div"); prevBox.style.cssText = "display:flex;align-items:center;gap:12px;background:#09090b;padding:8px;border-radius:6px;border:1px solid #27272a;";
-  const prevCvs = document.createElement("canvas"); prevCvs.width = 110; prevCvs.height = 110; prevCvs.style.cssText = "border-radius:4px;border:1px solid #3f3f46;";
+  var prevCvs = document.createElement("canvas"); prevCvs.width = 110; prevCvs.height = 110; prevCvs.style.cssText = "border-radius:4px;border:1px solid #3f3f46;";
   const prevInfo = document.createElement("div"); prevInfo.style.cssText = "font-size:11.5px;color:#a1a1aa;line-height:1.4;";
   prevInfo.innerHTML = "<b style='color:#fff'>Живое 3D-превью</b><br>Тяните прибор для позиции, жёлтую точку — для поворота.";
   prevBox.append(prevCvs, prevInfo);
@@ -281,7 +290,7 @@ function render3DPreview() {
       y: Math.sin(el),
       z: Math.cos(az) * Math.cos(el),
       i: Math.pow(2, l.ev_offset || 0) * coneFactor,
-      r: parseInt(hx.slice(0, 2), 16) / 255 || 1,
+      role: l.role || "", r: parseInt(hx.slice(0, 2), 16) / 255 || 1,
       g: parseInt(hx.slice(2, 4), 16) / 255 || 1,
       b: parseInt(hx.slice(4, 6), 16) / 255 || 1,
       opt
@@ -328,7 +337,10 @@ function render3DPreview() {
 
       if (inHair) {
         const strand = 0.86 + 0.14 * Math.sin((px - cx) * 0.95 + Math.sin(py * 0.12) * 2.0);
-        let r = hrBase * 0.18, g = hgBase * 0.18, b = hbBase * 0.18;
+                const bgStrH = (state.studio.bg_type || "").toLowerCase();
+        const bgAlbH = (bgStrH.includes("бел") || bgStrH.includes("циклорам")) ? 0.85 : (bgStrH.includes("сер") ? 0.38 : 0.15);
+        const hairRimBg = bgAlbH * (1.0 / (1.0 + Math.pow((state.studio.model_to_bg_m || 2.5) * 0.55, 2))) * Math.pow(Math.max(0, 1.0 - hnz), 1.5) * 0.42;
+        let r = hrBase * 0.16 + hairRimBg, g = hgBase * 0.16 + hairRimBg, b = hbBase * 0.16 + hairRimBg;
         vecs.forEach(v => {
           if (v.opt.isNeg) return;
           const rawDot = hnx * v.x + hny * v.y + hnz * v.z;
@@ -349,7 +361,23 @@ function render3DPreview() {
         const useHead = d2 <= 1.0;
         const cnx = useHead ? nx : snx, cny = useHead ? ny : sny;
         const nz = Math.sqrt(Math.max(0, 1.0 - (useHead ? d2 : sd2)));
-        let r = 0.08, g = 0.08, b = 0.09;
+                // Оценка отражённого света от светлого фона и взаимного отражения от модели
+        const bgStr = (state.studio.bg_type || "").toLowerCase();
+        const bgAlbedo = (bgStr.includes("бел") || bgStr.includes("циклорам")) ? 0.85 : (bgStr.includes("светл") ? 0.62 : (bgStr.includes("сер") ? 0.38 : 0.14));
+        const bgDistF = 1.0 / (1.0 + Math.pow((state.studio.model_to_bg_m || 2.5) * 0.55, 2));
+        let bgEnergyR = 0, bgEnergyG = 0, bgEnergyB = 0, modelTotalI = 0;
+        vecs.forEach(v => {
+          if (v.opt.isNeg) return;
+          modelTotalI += v.i * Math.max(0.15, (v.z + 1.0) * 0.5);
+          const toBg = (v.role && v.role.toLowerCase().includes("фон")) ? 1.35 : Math.max(0.15, (1.0 - v.z) * 0.45);
+          bgEnergyR += v.i * toBg * v.r; bgEnergyG += v.i * toBg * v.g; bgEnergyB += v.i * toBg * v.b;
+        });
+        const rimMask = Math.pow(Math.max(0, 1.0 - nz), 1.65);
+        const bgBounceK = bgAlbedo * bgDistF * 0.48 * rimMask;
+        const selfBounceK = Math.min(0.22, modelTotalI * 0.065) * (0.45 + 0.55 * Math.max(0, -cny));
+        let r = 0.06 + bgEnergyR * bgBounceK + selfBounceK;
+        let g = 0.06 + bgEnergyG * bgBounceK + selfBounceK * 0.96;
+        let b = 0.07 + bgEnergyB * bgBounceK + selfBounceK * 0.92;
 
         vecs.forEach(v => {
           const rawDot = cnx * v.x + cny * v.y + nz * v.z;
@@ -450,7 +478,7 @@ function drawEditorLightIcon(ctx, lx, ly, cx, my, l, isSel) {
 
   // Световой пучок
   if (!opt.isNeg) {
-    const pwrScale = Math.max(0.55, Math.min(1.45, Math.pow(2, (l.ev_offset || 0) * 0.25)));
+    const evNorm = Math.max(-7, Math.min(7, Number(l.ev_offset || 0))); const pwrScale = Math.max(0.28, Math.min(1.65, 1.0 + evNorm * 0.10));
     const beamLen = (lt.includes("солнц") ? 260 : 210) * pwrScale;
     const halfRad = (opt.beamDeg * 0.5) * Math.PI / 180;
     const startW = (lt.includes("окно") ? 46 : (opt.beamDeg > 85 ? 28 : 14));

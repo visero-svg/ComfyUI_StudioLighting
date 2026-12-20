@@ -1,4 +1,4 @@
-from .validator import normalize_and_validate_scheme
+from .validator import normalize_and_validate_scheme, optimize_light_count
 import json
 from .ollama_client import AVAILABLE_MODELS, call_ollama_json
 

@@ -96,7 +96,13 @@ class StudioLightVisualizerNode:
         cur_nx, cur_ny = np.where(head_mask, nx, snx), np.where(head_mask, ny, sny)
         nz = np.sqrt(np.maximum(0.0, 1.0 - np.where(head_mask, d2, sd2)))
 
-        r, g, b = np.full((H, W), 0.08, dtype=np.float32), np.full((H, W), 0.08, dtype=np.float32), np.full((H, W), 0.09, dtype=np.float32)
+        bg_str = str(studio.get("bg_type", "")).lower()
+        bg_alb = 0.85 if ("бел" in bg_str or "циклорам" in bg_str) else (0.38 if "сер" in bg_str else 0.14)
+        bg_dist_f = 1.0 / (1.0 + (float(studio.get("model_to_bg_m", 2.5)) * 0.55) ** 2)
+        rim_mask = np.power(np.maximum(0.0, 1.0 - nz), 1.65) * bg_alb * bg_dist_f * 0.45
+        r = np.full((H, W), 0.06, dtype=np.float32) + rim_mask
+        g = np.full((H, W), 0.06, dtype=np.float32) + rim_mask
+        b = np.full((H, W), 0.07, dtype=np.float32) + rim_mask
         face_h = float(studio.get("face_height_m", 1.6))
 
         for l in lights:
@@ -174,7 +180,7 @@ class StudioLightVisualizerNode:
             self._draw_light_symbol(draw, lx, ly, cx, model_y, l)
             tx, ty = (lx - 115, ly - 12) if (abs(ang) < 8 and dist > 0) else (lx - 32, ly + 36)
             draw.text((tx, ty), f"{role_en.get(l.get('role', 'Light'), l.get('role', 'Light'))} ({ang:+.0f} deg)", fill="#374151")
-            draw.text((tx, ty + 14), f"{dist:.2f} m", fill="#111827")
+            ev_v = float(l.get("ev_offset", 0.0)); ev_s = "0.0 EV" if ev_v == 0 else f"{ev_v:+.1f} EV"; draw.text((tx, ty + 14), f"{dist:.2f} m | {ev_s}", fill="#111827")
 
         draw.rectangle([12, H - 50, W - 12, H - 10], fill="#fafafa")
         bar_px = int(scale)

@@ -1,857 +1,853 @@
 {
-    "id":  "d69925a2-0194-4b24-a1f7-f073dd095c6c",
-    "revision":  0,
-    "last_node_id":  15,
-    "last_link_id":  35,
-    "nodes":  [
-                  {
-                      "id":  1,
-                      "type":  "LoadImage",
-                      "pos":  [
-                                  50,
-                                  150
-                              ],
-                      "size":  [
-                                   315,
-                                   314
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  0,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "LoadImage",
-                                         "cnr_id":  "comfy-core",
-                                         "ver":  "0.3.10"
-                                     },
-                      "inputs":  [
-
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "IMAGE",
-                                          "type":  "IMAGE",
-                                          "slot_index":  0,
-                                          "links":  [
-                                                        17,
-                                                        22
-                                                    ]
-                                      },
-                                      {
-                                          "name":  "MASK",
-                                          "type":  "MASK",
-                                          "links":  null
-                                      }
-                                  ],
-                      "widgets_values":  [
-                                             "example.png",
-                                             "image"
-                                         ],
-                      "widgets_values_named":  {
-                                                   "image":  "example.png",
-                                                   "upload":  "image"
-                                               }
-                  },
-                  {
-                      "id":  2,
-                      "type":  "StudioLightAnalyzerNode",
-                      "pos":  [
-                                  420,
-                                  150
-                              ],
-                      "size":  [
-                                   340,
-                                   130
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  1,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "StudioLightAnalyzerNode",
-                                         "aux_id":  "visero-svg/ComfyUI_StudioLighting",
-                                         "ver":  "main"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "image",
-                                         "type":  "IMAGE",
-                                         "link":  17
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "lighting_json",
-                                          "type":  "STRING",
-                                          "slot_index":  0,
-                                          "links":  [
-                                                        18
-                                                    ]
-                                      }
-                                  ],
-                      "widgets_values":  [
-                                             "Auto (Автоопределение)",
-                                             "http://127.0.0.1:11434",
-                                             "qwen3-vl:8b"
-                                         ],
-                      "widgets_values_named":  {
-                                                   "scene_mode":  "Auto (Автоопределение)",
-                                                   "ollama_url":  "http://127.0.0.1:11434",
-                                                   "model_name":  "qwen3-vl:8b"
-                                               }
-                  },
-                  {
-                      "id":  3,
-                      "type":  "StudioLightOptimizerNode",
-                      "pos":  [
-                                  810,
-                                  150
-                              ],
-                      "size":  [
-                                   360,
-                                   210
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  2,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "StudioLightOptimizerNode",
-                                         "aux_id":  "visero-svg/ComfyUI_StudioLighting",
-                                         "ver":  "main"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "lighting_json",
-                                         "type":  "STRING",
-                                         "link":  18
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "lighting_json",
-                                          "type":  "STRING",
-                                          "slot_index":  0,
-                                          "links":  [
-                                                        27,
-                                                        29,
-                                                        30,
-                                                        31
-                                                    ]
-                                      }
-                                  ],
-                      "widgets_values":  [
-                                             "",
-                                             "http://127.0.0.1:11434",
-                                             "qwen3-vl:8b"
-                                         ],
-                      "widgets_values_named":  {
-                                                   "optimization_prompt":  "",
-                                                   "ollama_url":  "http://127.0.0.1:11434",
-                                                   "model_name":  "qwen3-vl:8b"
-                                               }
-                  },
-                  {
-                      "id":  11,
-                      "type":  "StudioLightEditorNode",
-                      "pos":  [
-                                  104.13334045410159,
-                                  586.0947917597055
-                              ],
-                      "size":  [
-                                   270,
-                                   95
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  3,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "StudioLightEditorNode",
-                                         "aux_id":  "visero-svg/ComfyUI_StudioLighting",
-                                         "ver":  "main"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "lighting_json",
-                                         "shape":  7,
-                                         "type":  "STRING",
-                                         "link":  27
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "lighting_json",
-                                          "type":  "STRING",
-                                          "slot_index":  0,
-                                          "links":  [
-                                                        32,
-                                                        35
-                                                    ]
-                                      }
-                                  ],
-                      "widgets_values":  [
-                                             "",
-                                             null,
-                                             null
-                                         ],
-                      "widgets_values_named":  {
-                                                   "edited_json":  "",
-                                                   "Открыть редактор схемы":  null,
-                                                   "Сбросить к входу (AI)":  null
-                                               }
-                  },
-                  {
-                      "id":  4,
-                      "type":  "StudioLightVisualizerNode",
-                      "pos":  [
-                                  1263.4209278188528,
-                                  -65.726835520503
-                              ],
-                      "size":  [
-                                   317.3833374023437,
-                                   82.60526429255589
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  4,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "StudioLightVisualizerNode",
-                                         "aux_id":  "visero-svg/ComfyUI_StudioLighting",
-                                         "ver":  "main"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "lighting_json",
-                                         "type":  "STRING",
-                                         "link":  29
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "diagram_image",
-                                          "type":  "IMAGE",
-                                          "slot_index":  0,
-                                          "links":  [
-                                                        20
-                                                    ]
-                                      },
-                                      {
-                                          "name":  "3d_preview",
-                                          "type":  "IMAGE",
-                                          "slot_index":  1,
-                                          "links":  [
-                                                        21
-                                                    ]
-                                      }
-                                  ],
-                      "widgets_values":  [
-                                             1
-                                         ],
-                      "widgets_values_named":  {
-                                                   "zoom":  1
-                                               }
-                  },
-                  {
-                      "id":  5,
-                      "type":  "StudioLightHtmlExporterNode",
-                      "pos":  [
-                                  1263.4209278188528,
-                                  95.78942829776449
-                              ],
-                      "size":  [
-                                   353.15,
-                                   90
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  5,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "StudioLightHtmlExporterNode",
-                                         "aux_id":  "visero-svg/ComfyUI_StudioLighting",
-                                         "ver":  "main"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "lighting_json",
-                                         "type":  "STRING",
-                                         "link":  30
-                                     },
-                                     {
-                                         "name":  "image",
-                                         "shape":  7,
-                                         "type":  "IMAGE",
-                                         "link":  22
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "html_filepath",
-                                          "type":  "STRING",
-                                          "slot_index":  0,
-                                          "links":  null
-                                      }
-                                  ],
-                      "widgets_values":  [
-                                             "lighting_scheme"
-                                         ],
-                      "widgets_values_named":  {
-                                                   "filename_prefix":  "lighting_scheme"
-                                               }
-                  },
-                  {
-                      "id":  8,
-                      "type":  "StudioLightGearPreviewNode",
-                      "pos":  [
-                                  1263.4209278188528,
-                                  264.7004278234761
-                              ],
-                      "size":  [
-                                   356.9333251953125,
-                                   102.55265011174617
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  6,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "StudioLightGearPreviewNode",
-                                         "aux_id":  "visero-svg/ComfyUI_StudioLighting",
-                                         "ver":  "main"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "lighting_json",
-                                         "type":  "STRING",
-                                         "link":  31
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "gear_text",
-                                          "type":  "STRING",
-                                          "slot_index":  0,
-                                          "links":  [
-                                                        26
-                                                    ]
-                                      },
-                                      {
-                                          "name":  "gear_image",
-                                          "type":  "IMAGE",
-                                          "slot_index":  1,
-                                          "links":  [
-                                                        25
-                                                    ]
-                                      }
-                                  ]
-                  },
-                  {
-                      "id":  6,
-                      "type":  "PreviewImage",
-                      "pos":  [
-                                  1358.7730451366901,
-                                  446.16407746093387
-                              ],
-                      "size":  [
-                                   380,
-                                   300
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  9,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "PreviewImage",
-                                         "cnr_id":  "comfy-core",
-                                         "ver":  "0.3.10"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "images",
-                                         "type":  "IMAGE",
-                                         "link":  20
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "images",
-                                          "type":  "IMAGE",
-                                          "links":  null
-                                      }
-                                  ],
-                      "widgets_values":  [
-
-                                         ],
-                      "widgets_values_named":  {
-
-                                               }
-                  },
-                  {
-                      "id":  7,
-                      "type":  "PreviewImage",
-                      "pos":  [
-                                  1358.7730451366901,
-                                  803.3947870311503
-                              ],
-                      "size":  [
-                                   380,
-                                   300
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  10,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "PreviewImage",
-                                         "cnr_id":  "comfy-core",
-                                         "ver":  "0.3.10"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "images",
-                                         "type":  "IMAGE",
-                                         "link":  21
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "images",
-                                          "type":  "IMAGE",
-                                          "links":  null
-                                      }
-                                  ],
-                      "widgets_values":  [
-
-                                         ],
-                      "widgets_values_named":  {
-
-                                               }
-                  },
-                  {
-                      "id":  9,
-                      "type":  "PreviewImage",
-                      "pos":  [
-                                  1814.781984288596,
-                                  15.000000000000057
-                              ],
-                      "size":  [
-                                   350,
-                                   400
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  12,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "PreviewImage",
-                                         "cnr_id":  "comfy-core",
-                                         "ver":  "0.3.10"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "images",
-                                         "type":  "IMAGE",
-                                         "link":  25
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "images",
-                                          "type":  "IMAGE",
-                                          "links":  null
-                                      }
-                                  ],
-                      "widgets_values":  [
-
-                                         ],
-                      "widgets_values_named":  {
-
-                                               }
-                  },
-                  {
-                      "id":  10,
-                      "type":  "PreviewAny",
-                      "pos":  [
-                                  1815.7076807490193,
-                                  485.35860833381594
-                              ],
-                      "size":  [
-                                   420,
-                                   400
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  11,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "PreviewAny",
-                                         "cnr_id":  "comfy-core",
-                                         "ver":  "0.3.10"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "source",
-                                         "type":  "*",
-                                         "link":  26
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "STRING",
-                                          "type":  "STRING",
-                                          "links":  null
-                                      }
-                                  ],
-                      "widgets_values":  [
-
-                                         ],
-                      "widgets_values_named":  {
-
-                                               }
-                  },
-                  {
-                      "id":  12,
-                      "type":  "PreviewImage",
-                      "pos":  [
-                                  901.8384095243609,
-                                  440.00000000000006
-                              ],
-                      "size":  [
-                                   380,
-                                   300
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  13,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "PreviewImage",
-                                         "cnr_id":  "comfy-core",
-                                         "ver":  "0.3.10"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "images",
-                                         "type":  "IMAGE",
-                                         "link":  33
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "images",
-                                          "type":  "IMAGE",
-                                          "links":  [
-
-                                                    ]
-                                      }
-                                  ],
-                      "widgets_values":  [
-
-                                         ],
-                      "widgets_values_named":  {
-
-                                               }
-                  },
-                  {
-                      "id":  13,
-                      "type":  "StudioLightVisualizerNode",
-                      "pos":  [
-                                  473.4192047621804,
-                                  586.0947917597055
-                              ],
-                      "size":  [
-                                   320,
-                                   80
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  7,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "StudioLightVisualizerNode",
-                                         "aux_id":  "visero-svg/ComfyUI_StudioLighting",
-                                         "ver":  "main"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "lighting_json",
-                                         "type":  "STRING",
-                                         "link":  32
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "diagram_image",
-                                          "type":  "IMAGE",
-                                          "slot_index":  0,
-                                          "links":  [
-                                                        33
-                                                    ]
-                                      },
-                                      {
-                                          "name":  "3d_preview",
-                                          "type":  "IMAGE",
-                                          "slot_index":  1,
-                                          "links":  [
-                                                        34
-                                                    ]
-                                      }
-                                  ],
-                      "widgets_values":  [
-                                             1
-                                         ],
-                      "widgets_values_named":  {
-                                                   "zoom":  1
-                                               }
-                  },
-                  {
-                      "id":  14,
-                      "type":  "PreviewImage",
-                      "pos":  [
-                                  901.8384095243609,
-                                  820
-                              ],
-                      "size":  [
-                                   380,
-                                   300
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  14,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "PreviewImage",
-                                         "cnr_id":  "comfy-core",
-                                         "ver":  "0.3.10"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "images",
-                                         "type":  "IMAGE",
-                                         "link":  34
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "images",
-                                          "type":  "IMAGE",
-                                          "links":  [
-
-                                                    ]
-                                      }
-                                  ],
-                      "widgets_values":  [
-
-                                         ],
-                      "widgets_values_named":  {
-
-                                               }
-                  },
-                  {
-                      "id":  15,
-                      "type":  "StudioLightHtmlExporterNode",
-                      "pos":  [
-                                  440.26920476218044,
-                                  743.1297863844038
-                              ],
-                      "size":  [
-                                   353.15,
-                                   90
-                               ],
-                      "flags":  {
-
-                                },
-                      "order":  8,
-                      "mode":  0,
-                      "properties":  {
-                                         "Node name for S\u0026R":  "StudioLightHtmlExporterNode",
-                                         "aux_id":  "visero-svg/ComfyUI_StudioLighting",
-                                         "ver":  "main"
-                                     },
-                      "inputs":  [
-                                     {
-                                         "name":  "lighting_json",
-                                         "type":  "STRING",
-                                         "link":  35
-                                     },
-                                     {
-                                         "name":  "image",
-                                         "shape":  7,
-                                         "type":  "IMAGE",
-                                         "link":  null
-                                     }
-                                 ],
-                      "outputs":  [
-                                      {
-                                          "name":  "html_filepath",
-                                          "type":  "STRING",
-                                          "slot_index":  0,
-                                          "links":  [
-
-                                                    ]
-                                      }
-                                  ],
-                      "widgets_values":  [
-                                             "lighting_scheme"
-                                         ],
-                      "widgets_values_named":  {
-                                                   "filename_prefix":  "lighting_scheme"
-                                               }
-                  }
-              ],
-    "links":  [
-                  [
-                      17,
-                      1,
-                      0,
-                      2,
-                      0,
-                      "IMAGE"
-                  ],
-                  [
-                      18,
-                      2,
-                      0,
-                      3,
-                      0,
-                      "STRING"
-                  ],
-                  [
-                      20,
-                      4,
-                      0,
-                      6,
-                      0,
-                      "IMAGE"
-                  ],
-                  [
-                      21,
-                      4,
-                      1,
-                      7,
-                      0,
-                      "IMAGE"
-                  ],
-                  [
-                      25,
-                      8,
-                      1,
-                      9,
-                      0,
-                      "IMAGE"
-                  ],
-                  [
-                      26,
-                      8,
-                      0,
-                      10,
-                      0,
-                      "STRING"
-                  ],
-                  [
-                      27,
-                      3,
-                      0,
-                      11,
-                      0,
-                      "STRING"
-                  ],
-                  [
-                      22,
-                      1,
-                      0,
-                      5,
-                      1,
-                      "IMAGE"
-                  ],
-                  [
-                      29,
-                      3,
-                      0,
-                      4,
-                      0,
-                      "STRING"
-                  ],
-                  [
-                      30,
-                      3,
-                      0,
-                      5,
-                      0,
-                      "STRING"
-                  ],
-                  [
-                      31,
-                      3,
-                      0,
-                      8,
-                      0,
-                      "STRING"
-                  ],
-                  [
-                      32,
-                      11,
-                      0,
-                      13,
-                      0,
-                      "STRING"
-                  ],
-                  [
-                      33,
-                      13,
-                      0,
-                      12,
-                      0,
-                      "IMAGE"
-                  ],
-                  [
-                      34,
-                      13,
-                      1,
-                      14,
-                      0,
-                      "IMAGE"
-                  ],
-                  [
-                      35,
-                      11,
-                      0,
-                      15,
-                      0,
-                      "STRING"
-                  ]
-              ],
-    "groups":  [
-
-               ],
-    "config":  {
-
-               },
-    "extra":  {
-                  "ds":  {
-                             "scale":  0.7865000000000043,
-                             "offset":  [
-                                            201.7393484646046,
-                                            28.68935329805251
-                                        ]
-                         },
-                  "frontendVersion":  "1.61.13"
-              },
-    "version":  0.4
+  "id": "d69925a2-0194-4b24-a1f7-f073dd095c6c",
+  "revision": 0,
+  "last_node_id": 16,
+  "last_link_id": 37,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [
+        50,
+        150
+      ],
+      "size": [
+        315,
+        314
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "LoadImage",
+        "cnr_id": "comfy-core",
+        "ver": "0.3.10"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            17,
+            22,
+            36
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "bfe272176855621.64cbd906cb250.jpg",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "bfe272176855621.64cbd906cb250.jpg",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 2,
+      "type": "StudioLightAnalyzerNode",
+      "pos": [
+        420,
+        150
+      ],
+      "size": [
+        340,
+        130
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StudioLightAnalyzerNode",
+        "aux_id": "visero-svg/ComfyUI_StudioLighting",
+        "ver": "main"
+      },
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 17
+        },
+        {
+          "name": "cv_report",
+          "shape": 7,
+          "type": "STRING",
+          "link": 37
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lighting_json",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": [
+            18
+          ]
+        }
+      ],
+      "widgets_values": [
+        "Auto (Автоопределение)",
+        "http://127.0.0.1:11434",
+        "qwen3-vl:8b"
+      ],
+      "widgets_values_named": {
+        "scene_mode": "Auto (Автоопределение)",
+        "ollama_url": "http://127.0.0.1:11434",
+        "model_name": "qwen3-vl:8b"
+      }
+    },
+    {
+      "id": 3,
+      "type": "StudioLightOptimizerNode",
+      "pos": [
+        810,
+        150
+      ],
+      "size": [
+        360,
+        210
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StudioLightOptimizerNode",
+        "aux_id": "visero-svg/ComfyUI_StudioLighting",
+        "ver": "main"
+      },
+      "inputs": [
+        {
+          "name": "lighting_json",
+          "type": "STRING",
+          "link": 18
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lighting_json",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": [
+            27,
+            29,
+            30,
+            31
+          ]
+        }
+      ],
+      "widgets_values": [
+        "",
+        "http://127.0.0.1:11434",
+        "qwen3-vl:8b"
+      ],
+      "widgets_values_named": {
+        "optimization_prompt": "",
+        "ollama_url": "http://127.0.0.1:11434",
+        "model_name": "qwen3-vl:8b"
+      }
+    },
+    {
+      "id": 11,
+      "type": "StudioLightEditorNode",
+      "pos": [
+        104.13334045410159,
+        586.0947917597055
+      ],
+      "size": [
+        270,
+        95
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StudioLightEditorNode",
+        "aux_id": "visero-svg/ComfyUI_StudioLighting",
+        "ver": "main"
+      },
+      "inputs": [
+        {
+          "name": "lighting_json",
+          "shape": 7,
+          "type": "STRING",
+          "link": 27
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lighting_json",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": [
+            32,
+            35
+          ]
+        }
+      ],
+      "widgets_values": [
+        "",
+        null,
+        null
+      ],
+      "widgets_values_named": {
+        "edited_json": "",
+        "Открыть редактор схемы": null,
+        "Сбросить к входу (AI)": null
+      }
+    },
+    {
+      "id": 4,
+      "type": "StudioLightVisualizerNode",
+      "pos": [
+        1263.4209278188528,
+        -65.726835520503
+      ],
+      "size": [
+        317.3833374023437,
+        82.60526429255589
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StudioLightVisualizerNode",
+        "aux_id": "visero-svg/ComfyUI_StudioLighting",
+        "ver": "main"
+      },
+      "inputs": [
+        {
+          "name": "lighting_json",
+          "type": "STRING",
+          "link": 29
+        }
+      ],
+      "outputs": [
+        {
+          "name": "diagram_image",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            20
+          ]
+        },
+        {
+          "name": "3d_preview",
+          "type": "IMAGE",
+          "slot_index": 1,
+          "links": [
+            21
+          ]
+        }
+      ],
+      "widgets_values": [
+        1
+      ],
+      "widgets_values_named": {
+        "zoom": 1
+      }
+    },
+    {
+      "id": 5,
+      "type": "StudioLightHtmlExporterNode",
+      "pos": [
+        1263.4209278188528,
+        95.78942829776449
+      ],
+      "size": [
+        353.15,
+        90
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StudioLightHtmlExporterNode",
+        "aux_id": "visero-svg/ComfyUI_StudioLighting",
+        "ver": "main"
+      },
+      "inputs": [
+        {
+          "name": "lighting_json",
+          "type": "STRING",
+          "link": 30
+        },
+        {
+          "name": "image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 22
+        }
+      ],
+      "outputs": [
+        {
+          "name": "html_filepath",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "lighting_scheme"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "lighting_scheme"
+      }
+    },
+    {
+      "id": 8,
+      "type": "StudioLightGearPreviewNode",
+      "pos": [
+        1263.4209278188528,
+        264.7004278234761
+      ],
+      "size": [
+        356.9333251953125,
+        102.55265011174617
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StudioLightGearPreviewNode",
+        "aux_id": "visero-svg/ComfyUI_StudioLighting",
+        "ver": "main"
+      },
+      "inputs": [
+        {
+          "name": "lighting_json",
+          "type": "STRING",
+          "link": 31
+        }
+      ],
+      "outputs": [
+        {
+          "name": "gear_text",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": [
+            26
+          ]
+        },
+        {
+          "name": "gear_image",
+          "type": "IMAGE",
+          "slot_index": 1,
+          "links": [
+            25
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "PreviewImage",
+      "pos": [
+        1358.7730451366901,
+        446.16407746093387
+      ],
+      "size": [
+        380,
+        300
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage",
+        "cnr_id": "comfy-core",
+        "ver": "0.3.10"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 20
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 7,
+      "type": "PreviewImage",
+      "pos": [
+        1358.7730451366901,
+        803.3947870311503
+      ],
+      "size": [
+        380,
+        300
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage",
+        "cnr_id": "comfy-core",
+        "ver": "0.3.10"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 21
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 9,
+      "type": "PreviewImage",
+      "pos": [
+        1814.781984288596,
+        15.000000000000057
+      ],
+      "size": [
+        350,
+        400
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage",
+        "cnr_id": "comfy-core",
+        "ver": "0.3.10"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 25
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 10,
+      "type": "PreviewAny",
+      "pos": [
+        1815.7076807490193,
+        485.35860833381594
+      ],
+      "size": [
+        420,
+        400
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewAny",
+        "cnr_id": "comfy-core",
+        "ver": "0.3.10"
+      },
+      "inputs": [
+        {
+          "name": "source",
+          "type": "*",
+          "link": 26
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 12,
+      "type": "PreviewImage",
+      "pos": [
+        901.8384095243609,
+        440.00000000000006
+      ],
+      "size": [
+        380,
+        300
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage",
+        "cnr_id": "comfy-core",
+        "ver": "0.3.10"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 33
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 13,
+      "type": "StudioLightVisualizerNode",
+      "pos": [
+        473.4192047621804,
+        586.0947917597055
+      ],
+      "size": [
+        320,
+        80
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StudioLightVisualizerNode",
+        "aux_id": "visero-svg/ComfyUI_StudioLighting",
+        "ver": "main"
+      },
+      "inputs": [
+        {
+          "name": "lighting_json",
+          "type": "STRING",
+          "link": 32
+        }
+      ],
+      "outputs": [
+        {
+          "name": "diagram_image",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            33
+          ]
+        },
+        {
+          "name": "3d_preview",
+          "type": "IMAGE",
+          "slot_index": 1,
+          "links": [
+            34
+          ]
+        }
+      ],
+      "widgets_values": [
+        1
+      ],
+      "widgets_values_named": {
+        "zoom": 1
+      }
+    },
+    {
+      "id": 14,
+      "type": "PreviewImage",
+      "pos": [
+        901.8384095243609,
+        820
+      ],
+      "size": [
+        380,
+        300
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage",
+        "cnr_id": "comfy-core",
+        "ver": "0.3.10"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 34
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 15,
+      "type": "StudioLightHtmlExporterNode",
+      "pos": [
+        440.26920476218044,
+        743.1297863844038
+      ],
+      "size": [
+        353.15,
+        90
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StudioLightHtmlExporterNode",
+        "aux_id": "visero-svg/ComfyUI_StudioLighting",
+        "ver": "main"
+      },
+      "inputs": [
+        {
+          "name": "lighting_json",
+          "type": "STRING",
+          "link": 35
+        },
+        {
+          "name": "image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "html_filepath",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "lighting_scheme"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "lighting_scheme"
+      }
+    },
+    {
+      "id": 16,
+      "type": "StudioLightCvMeterNode",
+      "pos": [
+        465.70833282470704,
+        15.000000000000057
+      ],
+      "size": [
+        248.58333435058594,
+        46
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StudioLightCvMeterNode"
+      },
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 36
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cv_report",
+          "type": "STRING",
+          "links": [
+            37
+          ]
+        },
+        {
+          "name": "exif_json",
+          "type": "STRING",
+          "links": null
+        }
+      ]
+    }
+  ],
+  "links": [
+    [
+      17,
+      1,
+      0,
+      2,
+      0,
+      "IMAGE"
+    ],
+    [
+      18,
+      2,
+      0,
+      3,
+      0,
+      "STRING"
+    ],
+    [
+      20,
+      4,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      21,
+      4,
+      1,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      25,
+      8,
+      1,
+      9,
+      0,
+      "IMAGE"
+    ],
+    [
+      26,
+      8,
+      0,
+      10,
+      0,
+      "STRING"
+    ],
+    [
+      29,
+      3,
+      0,
+      4,
+      0,
+      "STRING"
+    ],
+    [
+      30,
+      3,
+      0,
+      5,
+      0,
+      "STRING"
+    ],
+    [
+      31,
+      3,
+      0,
+      8,
+      0,
+      "STRING"
+    ],
+    [
+      32,
+      11,
+      0,
+      13,
+      0,
+      "STRING"
+    ],
+    [
+      33,
+      13,
+      0,
+      12,
+      0,
+      "IMAGE"
+    ],
+    [
+      34,
+      13,
+      1,
+      14,
+      0,
+      "IMAGE"
+    ],
+    [
+      35,
+      11,
+      0,
+      15,
+      0,
+      "STRING"
+    ],
+    [
+      27,
+      3,
+      0,
+      11,
+      0,
+      "STRING"
+    ],
+    [
+      22,
+      1,
+      0,
+      5,
+      1,
+      "IMAGE"
+    ],
+    [
+      36,
+      1,
+      0,
+      16,
+      0,
+      "IMAGE"
+    ],
+    [
+      37,
+      16,
+      0,
+      2,
+      1,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1.39333272650001,
+      "offset": [
+        -90.92165351982122,
+        117.32643569871738
+      ]
+    },
+    "frontendVersion": "1.61.13"
+  },
+  "version": 0.4
 }

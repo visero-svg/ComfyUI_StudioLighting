@@ -44,6 +44,19 @@ def _calc_occlusion_prob(ang, dist, h_m, mod, ltype, cam_dist, focal_mm):
     lat_prob = 1.0 - (lat_offset / max(0.1, corridor_half_w))
     return round(lat_prob * h_prob, 2), safe_ang
 
+def normalize_ev_to_key(lights):
+    if not lights:
+        return
+    # Находим рисующий источник (или самый яркий активный прибор) и берём его за 0.0 EV
+    key_l = next((l for l in lights if "рисующ" in str(l.get("role", "")).lower()), None)
+    if key_l is None:
+        active = [l for l in lights if not any(k in str(l.get("type", "")).lower() for k in PASSIVE_SOURCE_TYPES)]
+        key_l = max(active, key=lambda x: float(x.get("ev_offset", 0.0))) if active else lights[0]
+    base_ev = float(key_l.get("ev_offset", 0.0))
+    for l in lights:
+        rel = round(float(l.get("ev_offset", 0.0)) - base_ev, 1)
+        l["ev_offset"] = max(-7.0, min(7.0, rel))
+
 def normalize_and_validate_scheme(data, auto_sync_passive=False, resolve_occlusion=False):
     if not isinstance(data, dict):
         data = {}
@@ -105,6 +118,8 @@ def normalize_and_validate_scheme(data, auto_sync_passive=False, resolve_occlusi
             l["color_hex"] = "#111827" if "флаг" in lt_low else ("#ffffff" if is_passive else "#fff8ee")
         clean_lights.append(l)
 
+    if not data.get("_manual_edited"): normalize_ev_to_key(clean_lights)
+    for l in clean_lights: l["ev_offset"] = round(max(-7.0, min(7.0, float(l.get("ev_offset", 0.0)))), 1)
     data["lights"] = clean_lights
     data["validation"] = {"scheme_lights_count": len(clean_lights), "all_present_in_checklist": True, "warnings": warnings}
     return data
@@ -149,3 +164,128 @@ def format_light_color_ru(color_hex, gel=None):
     sectors = [(15, "красный"), (45, "оранжевый"), (70, "жёлтый"), (155, "зелёный"), (195, "бирюзовый"), (255, "синий"), (295, "фиолетовый"), (340, "пурпурный"), (361, "красный")]
     sec_name = next((name for lim, name in sectors if deg < lim), "красный")
     return f"цветной свет: {deg}° цветового круга ({sec_name})"
+def _parse_shutter_sec(sh_str):
+    s = str(sh_str or "").lower().replace("с", "").replace("s", "").strip()
+    if "/" in s:
+        try:
+            a, b = s.split("/", 1)
+            return float(a) / max(1.0, float(b))
+        except Exception:
+            return 1.0 / 160.0
+    try:
+        return float(s)
+    except Exception:
+        return 1.0 / 160.0
+
+def enforce_aperture_light_type(data):
+    cam = data.get("camera") or {}
+    ap = float(cam.get("key_aperture", 8.0) or 8.0)
+    sh_sec = _parse_shutter_sec(cam.get("shutter", "1/160 с"))
+    notes = str(cam.get("notes", "")).lower()
+    warnings = data.setdefault("validation", {}).setdefault("warnings", [])
+
+    is_open_aperture = ap <= 4.0
+    # Закрытая диафрагма (>= f/5.6) + короткая выдержка (<= 1/125 с): слабый постоянный свет отсекается экспозицией
+    is_flash_exposure = (ap >= 5.6 and sh_sec <= (1.0 / 120.0) and "постоян" not in notes)
+
+    lights = list(data.get("lights") or [])
+    filtered = []
+    removed_const = []
+
+    for l in lights:
+        lt = str(l.get("type", ""))
+        lt_low = lt.lower()
+        is_passive = any(k in lt_low for k in ("отражатель", "флаг", "v-флет", "рассеиватель", "окно", "солнц", "небо"))
+        if is_passive:
+            filtered.append(l)
+            continue
+
+        is_const_type = any(k in lt_low for k in ("постоян", "led", "лампа", "свеча", "гирлянд", "кольцевой свет"))
+        if is_flash_exposure and is_const_type:
+            # Если это единственный источник (рисующий), переводим его в импульсный; второстепенные постоянные убираем
+            if len(lights) == 1 or "рисующ" in str(l.get("role", "")).lower():
+                l["type"] = "Импульсный свет"
+                warnings.append(f"Поз. №{l.get('id')}: при f/{ap} и выдержке {cam.get('shutter')} тип переведён в «Импульсный свет».")
+                filtered.append(l)
+            else:
+                removed_const.append(f"№{l.get('id')} ({lt})")
+            continue
+
+        if is_open_aperture and "импульс" in lt_low:
+            l["type"] = "Постоянный свет"
+            warnings.append(f"Поз. №{l.get('id')}: открытая диафрагма f/{ap} -> тип изменён на «Постоянный свет».")
+
+        filtered.append(l)
+
+    if removed_const:
+        warnings.append(f"Отсечён постоянный свет при f/{ap} и короткой выдержке ({cam.get('shutter')}): {', '.join(removed_const)}.")
+
+    for idx, item in enumerate(filtered, start=1):
+        item["id"] = idx
+    data["lights"] = filtered
+    return data
+MOD_EFF_MAP = {
+    "стандартный рефлектор": 1.0, "рефлектор с сотами": 0.8, "тубус": 0.6,
+    "линза френеля": 1.2, "портретная тарелка": 0.6, "портретная тарелка с чулком": 0.45,
+    "софтбокс 40×60": 0.4, "софтбокс 60×90": 0.35, "софтбокс 80×80": 0.35, "софтбокс 100×150": 0.3,
+    "стрипбокс 30×90": 0.37, "стрипбокс 30×120": 0.35, "стрипбокс 40×180": 0.33,
+    "октобокс 90": 0.33, "октобокс 120": 0.3, "октобокс 150": 0.28, "октобокс 180": 0.26,
+    "глубокий параболический 90": 0.55, "глубокий параболический 120": 0.5, "параболический 150": 0.45,
+    "зонт белый на отражение": 0.35, "зонт серебряный на отражение": 0.5, "зонт на просвет": 0.3,
+    "фонарь (шар)": 0.2, "оптическая насадка (гобо)": 0.3, "голая лампа": 0.45, "без насадки": 0.9
+}
+
+def _calc_effective_illuminance(l):
+    ev = float(l.get("ev_offset", 0.0))
+    dist = max(0.4, float(l.get("distance_m", 1.8)))
+    mod = str(l.get("modifier", "без насадки")).lower()
+    eff = MOD_EFF_MAP.get(mod, 0.45)
+    # Закон обратных квадратов с учётом КПД насадки (как irr() в lights.js)
+    return (2.0 ** ev) * eff / (dist * dist)
+def optimize_light_count(data):
+    lights = list(data.get("lights") or [])
+    if len(lights) <= 1:
+        return enforce_aperture_light_type(data)
+
+    # 1. Вычисляем реальный вклад каждого источника у модели (как expo() в lights.js)
+    active_lights = [l for l in lights if not any(k in str(l.get("type", "")).lower() for k in PASSIVE_SOURCE_TYPES)]
+    ek = max([_calc_effective_illuminance(l) for l in active_lights] or [1e-6])
+
+    lights.sort(key=lambda x: (0 if "рисующ" in str(x.get("role", "")).lower() else 1, -_calc_effective_illuminance(x)))
+    kept, notes = [], []
+    key_light = lights[0]
+
+    for l in lights:
+        lt_low = str(l.get("type", "")).lower()
+        role_low = str(l.get("role", "")).lower()
+        is_passive = any(k in lt_low for k in PASSIVE_SOURCE_TYPES)
+        ang = float(l.get("angle_deg", 0))
+        dist = float(l.get("distance_m", 1.8))
+        lx, ly = math.sin(math.radians(ang)) * dist, math.cos(math.radians(ang)) * dist
+
+        # Проверка физического столкновения стоек на полу (< 0.45 м, из STAND в lights-physics.js)
+        stand_hit = next((k for k in kept if math.hypot(lx - math.sin(math.radians(float(k.get("angle_deg", 0)))) * float(k.get("distance_m", 1.8)), ly - math.cos(math.radians(float(k.get("angle_deg", 0)))) * float(k.get("distance_m", 1.8))) < 0.45), None)
+        if stand_hit is not None:
+            notes.append(f"объединён прибор №{l.get('id')} (стойки ближе 45 см с №{stand_hit.get('id')})")
+            continue
+
+        # Проверка освещённости: если прибор даёт < 1.5% от ключевого и не светит на фон/контровой — убираем
+        if not is_passive and l is not key_light and "фон" not in role_low and "контро" not in role_low:
+            rel_e = _calc_effective_illuminance(l) / max(1e-9, ek)
+            if rel_e < 0.015:
+                notes.append(f"убран неэффективный прибор №{l.get('id')} ({l.get('role')}: вклад < 1.5% от ключевого)")
+                continue
+
+        # Проверка полезности отражателя: если нет активного прибора, светящего в его сторону (reflOf в lights.js)
+        if is_passive and "отражатель" in lt_low and not active_lights:
+            notes.append(f"убран бесполезный отражатель №{l.get('id')} (нет активного света)")
+            continue
+
+        kept.append(l)
+
+    data["lights"] = kept
+    data = normalize_and_validate_scheme(data, resolve_occlusion=True)
+    data = enforce_aperture_light_type(data)
+    if notes:
+        data.setdefault("validation", {}).setdefault("warnings", []).append("Фотометрическая оптимизация: " + "; ".join(notes))
+    return data

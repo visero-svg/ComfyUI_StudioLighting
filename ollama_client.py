@@ -1,68 +1,87 @@
+import ast
 import json
+import re
 import urllib.request
 import urllib.error
 
 AVAILABLE_MODELS = [
     "qwen3-vl:8b",
     "qwen2.5vl:7b",
-    "qwen2.5vl:3b",
-    "qwen4_8k:latest",
-    "qwen4:latest"
+    "qwen2.5vl:32b",
+    "llama3.2-vision:11b",
+    "minicpm-v:8b",
+    "llava:13b",
+    "gemma3:12b"
 ]
 
-def call_ollama_json(ollama_url, model_name, prompt_text, b64_image=None):
-    user_msg = {"role": "user", "content": prompt_text}
+def _free_comfy_vram():
+    try:
+        import comfy.model_management as mm
+        mm.unload_all_models()
+        mm.soft_empty_cache()
+    except Exception:
+        pass
+
+def _extract_json_obj(raw_text):
+    text = re.sub(r"<think>.*?</think>", "", (raw_text or ""), flags=re.DOTALL).strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError(f"Ollama вернула ответ без JSON: {text[:200]}")
+    sub = text[start:end + 1]
+    try:
+        return json.loads(sub)
+    except Exception:
+        fixed = re.sub(r",\s*([}\]])", r"\1", sub)
+        fixed = re.sub(r'([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*:)', r'\1"\2"\3', fixed)
+        try:
+            return json.loads(fixed)
+        except Exception:
+            py_lit = re.sub(r"\btrue\b", "True", re.sub(r"\bfalse\b", "False", re.sub(r"\bnull\b", "None", fixed)))
+            obj = ast.literal_eval(py_lit)
+            if isinstance(obj, dict):
+                return obj
+            raise
+
+def call_ollama_json(ollama_url, model_name, prompt, b64_image=None, use_schema=False):
+    _free_comfy_vram()
+    url = ollama_url.rstrip("/") + "/api/chat"
+    user_msg = {"role": "user", "content": prompt.strip()}
     if b64_image:
         user_msg["images"] = [b64_image]
 
+    # Prefill assistant: "{" заставляет Qwen3 пропустить <think> и сразу печатать JSON
+    messages = [
+        {"role": "system", "content": "Возвращай ТОЛЬКО строгий JSON с двойными кавычками."},
+        user_msg,
+        {"role": "assistant", "content": "{"}
+    ]
     payload = {
         "model": model_name,
-        "messages": [
-            user_msg,
-            {"role": "assistant", "content": "<think>\n</think>\n{"}
-        ],
+        "messages": messages,
         "stream": True,
-        "keep_alive": "2m",
-        "options": {
-            "temperature": 0.15,
-            "num_ctx": 8192,
-            "num_predict": 4096
-        }
+        "format": "json",
+        "think": False,
+        "keep_alive": "10m",
+        "options": {"temperature": 0.1, "num_ctx": 6144 if b64_image else 4096, "num_predict": 3072}
     }
 
-    req = urllib.request.Request(
-        f"{ollama_url.rstrip('/')}/api/chat",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"}
-    )
-
-    resp_chunks = ["{"]
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
+    resp_chunks = []
     try:
-        with urllib.request.urlopen(req, timeout=600) as resp:
+        with urllib.request.urlopen(req, timeout=300) as resp:
             for raw_line in resp:
                 line = raw_line.decode("utf-8", errors="ignore").strip()
                 if not line:
                     continue
-                part = json.loads(line)
-                if part.get("error"):
-                    raise RuntimeError(f"Ollama error: {part['error']}")
-                msg = part.get("message", {})
+                obj = json.loads(line)
+                msg = obj.get("message") or {}
                 if msg.get("content"):
                     resp_chunks.append(msg["content"])
-                if part.get("done"):
+                if obj.get("done"):
                     break
+        full_resp = "{" + "".join(resp_chunks).strip().lstrip("{")
+        return _extract_json_obj(full_resp)
     except urllib.error.HTTPError as e:
-        err_body = e.read().decode("utf-8", errors="ignore")
-        raise RuntimeError(f"Ollama HTTP {e.code} для '{model_name}': {err_body}")
-
-    raw_text = "".join(resp_chunks).strip()
-    if "</think>" in raw_text:
-        raw_text = raw_text.split("</think>")[-1].strip()
-
-    start_idx = raw_text.find("{")
-    end_idx = raw_text.rfind("}")
-    if start_idx == -1 or end_idx == -1 or end_idx <= start_idx:
-        raise RuntimeError(f"Модель '{model_name}' не вернула JSON. Сырой ответ: {raw_text[:500]!r}")
-
-    json_str = raw_text[start_idx:end_idx + 1]
-    return json.loads(json_str)
+        raise RuntimeError(f"Ollama HTTP {e.code}: {e.read().decode('utf-8', errors='ignore')}")
+    except Exception as e:
+        raise RuntimeError(f"Ошибка запроса к Ollama ({url}): {e}")

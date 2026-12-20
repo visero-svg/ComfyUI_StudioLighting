@@ -149,7 +149,7 @@ function drawLightIcon(ctx, lx, ly, tx, ty, l) {
 
   ctx.save(); ctx.translate(lx, ly); ctx.rotate(theta);
   if (!opt.isNeg) {
-    const pwrScale = Math.max(0.55, Math.min(1.45, Math.pow(2, (l.ev_offset || 0) * 0.25)));
+    const evNorm = Math.max(-7, Math.min(7, Number(l.ev_offset || 0))); const pwrScale = Math.max(0.28, Math.min(1.65, 1.0 + evNorm * 0.10));
     const beamLen = (lt.includes("солнц") ? 310 : 250) * pwrScale, halfRad = (opt.beamDeg * 0.5) * Math.PI / 180;
     const startW = (lt.includes("окно") ? 54 : (opt.beamDeg > 85 ? 32 : 16)), endW = startW + Math.tan(halfRad) * beamLen;
     const grad = ctx.createLinearGradient(12, 0, beamLen, 0);
@@ -281,7 +281,7 @@ function renderPlan() {
     ctx.textAlign = onCam ? "right" : "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "#374151"; ctx.font = "13px sans-serif";
     const aimTxt = (typeof l.aim_deg === "number") ? ` · луч ${l.aim_deg}°` : "";
     ctx.fillText(`${l.role} (${l.angle_deg > 0 ? "+" : ""}${l.angle_deg}°${aimTxt})`, tx, ty);
-    ctx.fillStyle = "#111827"; ctx.font = "bold 13px sans-serif"; ctx.fillText(`${l.distance_m.toFixed(2)} м · h ${l.height_m.toFixed(1)} м`, tx, ty + 16);
+    ctx.fillStyle = "#111827"; ctx.font = "bold 13px sans-serif"; const evVal = Number(l.ev_offset || 0); const evTxt = evVal === 0 ? "0.0 EV" : `${evVal > 0 ? "+" : ""}${evVal.toFixed(1)} EV`; ctx.fillText(`${l.distance_m.toFixed(2)} м · h ${l.height_m.toFixed(1)} м · ${evTxt}`, tx, ty + 16);
   });
 
   ctx.fillStyle = "rgba(250,250,250,0.92)"; ctx.fillRect(10, H - 40, W - 20, 30);
@@ -426,7 +426,7 @@ function render3DMannequin() {
     return {
       x: Math.sin(az) * Math.cos(el), y: Math.sin(el), z: Math.cos(az) * Math.cos(el),
       i: Math.pow(2, l.ev_offset || 0) * coneFactor,
-      r: parseInt(hx.slice(0, 2), 16) / 255 || 1, g: parseInt(hx.slice(2, 4), 16) / 255 || 1, b: parseInt(hx.slice(4, 6), 16) / 255 || 1, opt
+      role: l.role || "", r: parseInt(hx.slice(0, 2), 16) / 255 || 1, g: parseInt(hx.slice(2, 4), 16) / 255 || 1, b: parseInt(hx.slice(4, 6), 16) / 255 || 1, opt
     };
   });
   const cx = w / 2, cy = h * 0.43, rx = w * 0.27, ry = h * 0.30;
@@ -465,11 +465,26 @@ function render3DMannequin() {
           const total = (diff * 0.78 + spec + rim) * v.i * strand;
           r += total * (hrBase * 0.85 + 0.15) * v.r; g += total * (hgBase * 0.85 + 0.15) * v.g; b += total * (hbBase * 0.85 + 0.15) * v.b;
         });
-        d[idx] = Math.min(255, r * 240); d[idx+1] = Math.min(255, g * 235); d[idx+2] = Math.min(255, b * 230); d[idx+3] = 255;
+        d[idx] = Math.max(0, Math.min(255, Math.round(r * 225))); d[idx+1] = Math.max(0, Math.min(255, Math.round(g * 220))); d[idx+2] = Math.max(0, Math.min(255, Math.round(b * 215))); d[idx+3] = 255;
       }
       else if (d2 <= 1.0 || sd2 <= 1.0) {
         const uh = d2 <= 1.0, cnx = uh ? nx : snx, cny = uh ? ny : sny, nz = Math.sqrt(Math.max(0, 1.0 - (uh ? d2 : sd2)));
-        let r = 0.08, g = 0.08, b = 0.09;
+                const bgStr = (DATA.studio.bg_type || "").toLowerCase();
+        const bgAlbedo = (bgStr.includes("бел") || bgStr.includes("циклорам")) ? 0.85 : (bgStr.includes("светл") ? 0.62 : (bgStr.includes("сер") ? 0.38 : 0.14));
+        const bgDistF = 1.0 / (1.0 + Math.pow((DATA.studio.model_to_bg_m || 2.5) * 0.55, 2));
+        let bgEnergyR = 0, bgEnergyG = 0, bgEnergyB = 0, modelTotalI = 0;
+        vecs.forEach(v => {
+          if (v.opt.isNeg) return;
+          modelTotalI += v.i * Math.max(0.15, (v.z + 1.0) * 0.5);
+          const toBg = (v.role && v.role.toLowerCase().includes("фон")) ? 1.35 : Math.max(0.15, (1.0 - v.z) * 0.45);
+          bgEnergyR += v.i * toBg * v.r; bgEnergyG += v.i * toBg * v.g; bgEnergyB += v.i * toBg * v.b;
+        });
+        const rimMask = Math.pow(Math.max(0, 1.0 - nz), 1.65);
+        const bgBounceK = bgAlbedo * bgDistF * 0.48 * rimMask;
+        const selfBounceK = Math.min(0.22, modelTotalI * 0.065) * (0.45 + 0.55 * Math.max(0, -cny));
+        let r = 0.06 + bgEnergyR * bgBounceK + selfBounceK;
+        let g = 0.06 + bgEnergyG * bgBounceK + selfBounceK * 0.96;
+        let b = 0.07 + bgEnergyB * bgBounceK + selfBounceK * 0.92;
         vecs.forEach(v => {
           const rawDot = cnx * v.x + cny * v.y + nz * v.z;
           if (v.opt.isNeg) { const negMask = Math.max(0, rawDot); r -= negMask * 0.14; g -= negMask * 0.14; b -= negMask * 0.14; return; }
@@ -482,7 +497,7 @@ function render3DMannequin() {
           const contrib = (diff * 0.85 + spec) * v.i * goboMask;
           r += contrib * v.r; g += contrib * v.g; b += contrib * v.b;
         });
-        d[idx] = Math.max(0, Math.min(255, r * 225)); d[idx+1] = Math.max(0, Math.min(255, g * 205)); d[idx+2] = Math.max(0, Math.min(255, b * 195)); d[idx+3] = 255;
+        d[idx] = Math.max(0, Math.min(255, Math.round(r * 215))); d[idx+1] = Math.max(0, Math.min(255, Math.round(g * 195))); d[idx+2] = Math.max(0, Math.min(255, Math.round(b * 185))); d[idx+3] = 255;
       } else {
         const bgL = DATA.lights.find(l => l.role.toLowerCase().includes("фон")), bgI = bgL ? Math.max(0.15, Math.pow(2, bgL.ev_offset) * 0.45) : 0.25;
         d[idx] = Math.min(255, 65 * bgI); d[idx+1] = Math.min(255, 70 * bgI); d[idx+2] = Math.min(255, 80 * bgI); d[idx+3] = 255;

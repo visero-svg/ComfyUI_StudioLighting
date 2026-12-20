@@ -45,9 +45,10 @@ class StudioLightHtmlExporterNode:
     def export_html(self, lighting_json, filename_prefix, image=None):
         parsed_json = normalize_and_validate_scheme(json.loads(lighting_json))
 
-        if image is not None:
+        is_from_editor = bool(parsed_json.get("_manual_edited"))
+        if image is not None and not is_from_editor:
             i = 255.0 * image[0].cpu().numpy()
-            pil_img = Image.fromarray(np.clip(i, 0, 255).astype(np.uint8))
+            pil_img = Image.fromarray(np.clip(i, 0, 255).astype(np.uint8)).convert("RGB")
             prev_img = pil_img.copy()
             prev_img.thumbnail((512, 512), Image.Resampling.LANCZOS)
             buf_prev = io.BytesIO()
@@ -90,8 +91,11 @@ class StudioLightHtmlExporterNode:
         )
 
         output_dir = folder_paths.get_output_directory()
-        ts = now.strftime("%Y%m%d_%H%M%S")
-        out_filename = f"{filename_prefix}_{ts}.html"
+        ts = now.strftime("%Y%m%d_%H%M%S_") + f"{now.microsecond // 1000:03d}"
+        prefix = filename_prefix.strip() or "lighting_scheme"
+        if is_from_editor and "edit" not in prefix.lower() and "studio" not in prefix.lower():
+            prefix = f"{prefix}_studio"
+        out_filename = f"{prefix}_{ts}.html"
         out_path = os.path.join(output_dir, out_filename)
 
         with open(out_path, "w", encoding="utf-8") as f:
