@@ -202,6 +202,24 @@ def normalize_and_validate_scheme(data, auto_sync_passive=False, resolve_occlusi
 
     if not data.get("_manual_edited"): normalize_ev_to_key(clean_lights)
     for l in clean_lights: l["ev_offset"] = round(max(-7.0, min(7.0, float(l.get("ev_offset", 0.0)))), 1)
+    # Отражатель: не прямой источник, отражает падающий поток с ослаблением -0.5 EV
+    active_srcs = [x for x in clean_lights if not any(k in str(x.get("type", "")).lower() for k in PASSIVE_SOURCE_TYPES)]
+    for l in clean_lights:
+        if "отражатель" in str(l.get("type", "")).lower() and not data.get("_manual_edited"):
+            if not active_srcs:
+                l["ev_offset"] = -7.0
+            else:
+                r_ang = math.radians(float(l.get("angle_deg", 0)))
+                r_dist = max(0.3, float(l.get("distance_m", 1.2)))
+                rx, ry = math.sin(r_ang) * r_dist, math.cos(r_ang) * r_dist
+                inc_i = 0.0
+                for s in active_srcs:
+                    s_ang = math.radians(float(s.get("angle_deg", 0)))
+                    s_dist = max(0.3, float(s.get("distance_m", 1.8)))
+                    sx, sy = math.sin(s_ang) * s_dist, math.cos(s_ang) * s_dist
+                    d_sr = max(0.35, math.hypot(rx - sx, ry - sy))
+                    inc_i += (2.0 ** float(s.get("ev_offset", 0.0))) * min(2.0, ((s_dist / d_sr) ** 2) * ((1.2 / r_dist) ** 2)) * 0.65
+                l["ev_offset"] = round(max(-7.0, min(7.0, (math.log2(inc_i) - 0.5) if inc_i > 1e-4 else -7.0)), 1)
     data["lights"] = clean_lights
     data["validation"] = {"scheme_lights_count": len(clean_lights), "all_present_in_checklist": True, "warnings": warnings}
     return data

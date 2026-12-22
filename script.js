@@ -422,7 +422,23 @@ function render3DMannequin() {
   const hgBase = (parseInt(hairHex.slice(2, 4), 16) || 29) / 255;
   const hbBase = (parseInt(hairHex.slice(4, 6), 16) || 20) / 255;
 
+  const isReflH = (it) => { const t = (it.type || "").toLowerCase(), r = (it.role || "").toLowerCase(); return t.includes("отражатель") || r.includes("отражатель"); };
+  const directHtml = DATA.lights.filter(l => !isReflH(l));
   const vecs = DATA.lights.map(l => {
+    if (isReflH(l)) {
+      const rAz = (l.angle_deg * Math.PI) / 180, rDist = Math.max(0.2, l.distance_m || 1.2);
+      const rx = Math.sin(rAz) * rDist, ry = Math.cos(rAz) * rDist;
+      let inc = 0;
+      directHtml.forEach(d => {
+        const dAz = (d.angle_deg * Math.PI) / 180, dDist = Math.max(0.2, d.distance_m || 2.0);
+        const dx = Math.sin(dAz) * dDist, dy = Math.cos(dAz) * dDist;
+        const dSR = Math.max(0.35, Math.hypot(rx - dx, ry - dy));
+        inc += Math.pow(2, d.ev_offset || 0) * Math.min(2.0, Math.pow(dDist / dSR, 2) * Math.pow(1.2 / rDist, 2)) * 0.65;
+      });
+      const elR = Math.atan2((l.height_m || 1.3) - fh, rDist);
+      const hxR = (l.color_hex || "#ffffff").replace("#", "");
+      return { x: Math.sin(rAz)*Math.cos(elR), y: Math.sin(elR), z: Math.cos(rAz)*Math.cos(elR), i: inc * Math.pow(2, -0.5 + (l.ev_offset || 0)), role: l.role || "", r: parseInt(hxR.slice(0,2),16)/255||1, g: parseInt(hxR.slice(2,4),16)/255||1, b: parseInt(hxR.slice(4,6),16)/255||1, opt: getModifierOptics(l) };
+    }
     const az = (l.angle_deg * Math.PI) / 180;
     const el = (typeof l.tilt_deg === "number")
       ? (l.tilt_deg * Math.PI) / 180

@@ -371,21 +371,18 @@ function render3DPreview() {
     const viewAz = Math.atan2(camXm - modXm, camYm - modYm);
 
     const activeLights = state.lights.filter(x => !x.is_off);
-    const glLights = activeLights.map(l => {
-      // Мировые координаты прибора (в метрах) относительно текущей позиции модели
+    const isReflItem = (it) => { const t = (it.type || "").toLowerCase(), r = (it.role || "").toLowerCase(); return t.includes("отражатель") || r.includes("отражатель"); };
+
+    const directItems = activeLights.filter(l => !isReflItem(l) && !isFlagItem(l));
+    const directData = directItems.map(l => {
       const rawAz = (Number(l.angle_deg) || 0) * Math.PI / 180;
       const dist2d = Math.max(0.2, Number(l.distance_m || 2.0));
-      const lxM = modXm + Math.sin(rawAz) * dist2d;
-      const lyM = modYm + Math.cos(rawAz) * dist2d;
-
-      // Истинный азимут прибора от модели и угол в системе координат камеры
+      const lxM = Math.sin(rawAz) * dist2d, lyM = Math.cos(rawAz) * dist2d;
       const worldLightAz = Math.atan2(lxM - modXm, lyM - modYm);
       const az = worldLightAz - viewAz;
-
       const dh = (l.height_m != null ? Number(l.height_m) : 2.0) - effFh;
       const el = (typeof l.tilt_deg === "number") ? (l.tilt_deg * Math.PI) / 180 : Math.atan2(dh, dist2d);
       const dist3dRatio = dist2d / Math.hypot(dist2d, dh);
-
       const toModelDeg = Math.atan2(modXm - lxM, -(modYm - lyM)) * 180 / Math.PI;
       const aimDeg = (typeof l.aim_deg === "number") ? l.aim_deg : toModelDeg;
       let diffDeg = Math.abs(aimDeg - toModelDeg); while (diffDeg > 180) diffDeg = Math.abs(diffDeg - 360);
@@ -394,14 +391,41 @@ function render3DPreview() {
       const coneF = diffDeg <= halfCone ? Math.cos((diffDeg / halfCone) * (Math.PI * 0.45)) : Math.max(0.02, 0.14 * Math.exp(-(diffDeg - halfCone) / 25));
       const hx = (l.color_hex || "#ffffff").replace("#", "");
       const isRing = (l.type || "").toLowerCase().includes("кольц");
+      const basePwr = Math.pow(2, Number(l.ev_offset || 0)) * (dist3dRatio * dist3dRatio);
       return {
-        x: Math.sin(az) * Math.cos(el), y: Math.sin(el), z: Math.cos(az) * Math.cos(el),
-        i: Math.pow(2, l.ev_offset || 0) * coneF * (dist3dRatio * dist3dRatio),
-        r: parseInt(hx.slice(0,2),16)/255 || 1, g: parseInt(hx.slice(2,4),16)/255 || 1, b: parseInt(hx.slice(4,6),16)/255 || 1,
-        isNeg: opt.isNeg, wrap: opt.wrap, specPow: opt.specPow, specAmp: opt.specAmp, shape: isRing ? 2 : 1
+        src: l, lxM, lyM, dist2d, aimDeg, opt, basePwr,
+        vec: {
+          x: Math.sin(az) * Math.cos(el), y: Math.sin(el), z: Math.cos(az) * Math.cos(el),
+          i: basePwr * coneF * getFlagTransmission(lxM, lyM, (l.height_m != null ? Number(l.height_m) : 2.0), modXm, modYm, effFh, opt.wrap),
+          r: parseInt(hx.slice(0,2),16)/255 || 1, g: parseInt(hx.slice(2,4),16)/255 || 1, b: parseInt(hx.slice(4,6),16)/255 || 1,
+          isNeg: opt.isNeg, wrap: opt.wrap, specPow: opt.specPow, specAmp: opt.specAmp, shape: isRing ? 2 : 1
+        }
       };
     });
-    prevCvs.title = `Диагностика: Камера ${(viewAz*180/Math.PI).toFixed(0)}° | Голова ${(Number(state.studio.model_yaw_deg)||0).toFixed(0)}°`;
+
+    // 2. Отражатель: расчёт через плоскость, нормаль и вектор отражения computeReflectorBounce (-0.5 EV)
+    const reflVectors = activeLights.filter(isReflItem).map(rItem => {
+      const rb = computeReflectorBounce(rItem);
+      const toModX = modXm - rb.rxM, toModY = modYm - rb.ryM, toModZ = effFh - rb.rzM;
+      const dReflMod = Math.max(0.25, Math.hypot(toModX, toModY, toModZ));
+      const dotMod = (toModX / dReflMod) * rb.reflDirX + (toModY / dReflMod) * rb.reflDirY + (toModZ / dReflMod) * (rb.reflDirZ || 0);
+      const angMod = Math.acos(Math.max(-1, Math.min(1, dotMod))) * 180 / Math.PI;
+      const coneK = angMod <= 52 ? Math.cos((angMod / 52) * (Math.PI * 0.45)) : Math.max(0.0, 0.18 * Math.exp(-(angMod - 52) / 18));
+      const distFalloff = Math.min(2.2, Math.pow(1.2 / dReflMod, 2));
+      const outI = rb.outPower * coneK * distFalloff;
+      const md = (rItem.modifier || "").toLowerCase();
+      const tint = md.includes("золот") ? [1.0, 0.84, 0.56] : (md.includes("серебр") ? [1.05, 1.06, 1.08] : [0.96, 0.95, 0.93]);
+      const az = Math.atan2(rb.rxM - modXm, rb.ryM - modYm) - viewAz;
+      const dh = (rItem.height_m != null ? Number(rItem.height_m) : 1.3) - effFh;
+      const el = Math.atan2(dh, dReflMod);
+      const opt = getModifierOptics(rItem);
+      return {
+        x: Math.sin(az) * Math.cos(el), y: Math.sin(el), z: Math.cos(az) * Math.cos(el),
+        i: outI, r: rb.r * tint[0], g: rb.g * tint[1], b: rb.b * tint[2],
+        isNeg: false, wrap: opt.wrap, specPow: opt.specPow, specAmp: opt.specAmp, shape: 1
+      };
+    });
+    const glLights = directData.map(d => d.vec).concat(reflVectors);
     const skinTone = state.studio.skin_tone || "eu";
     const skinRgb = skinTone === "af" ? [0.34, 0.21, 0.15] : (skinTone === "as" ? [0.85, 0.72, 0.56] : (skinTone === "tan" ? [0.68, 0.49, 0.37] : [0.88, 0.73, 0.64]));
     const renderOpts = {
@@ -642,6 +666,176 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+  function isReflItem(it) {
+    const t = (it.type || "").toLowerCase(), r = (it.role || "").toLowerCase();
+    return t.includes("отражатель") || r.includes("отражатель");
+  }
+  function isFlagItem(it) {
+    const t = (it.type || "").toLowerCase(), r = (it.role || "").toLowerCase(), m = (it.modifier || "").toLowerCase();
+    return t.includes("флаг") || r.includes("флаг") || m.includes("флаг");
+  }
+
+  // Возвращает коэффициент пропускания света (1.0 = свет проходит свободно, 0.04 = отрезан флагом 1.0x2.0 м)
+  function getFlagTransmission(sx, sy, sz, tx, ty, tz, srcWrap) {
+    let trans = 1.0;
+    const dx = tx - sx, dy = ty - sy, dz = tz - sz;
+    const segLen2 = dx * dx + dy * dy;
+    if (segLen2 < 1e-5) return 1.0;
+
+    (state.lights || []).forEach(fl => {
+      if (fl.is_off || !isFlagItem(fl)) return;
+      const fAz = (Number(fl.angle_deg) || 0) * Math.PI / 180;
+      const fDist = Math.max(0.2, Number(fl.distance_m || 1.2));
+      const fx = Math.sin(fAz) * fDist, fy = Math.cos(fAz) * fDist;
+      const fAim = (typeof fl.aim_deg === "number") ? fl.aim_deg : 0;
+      const nRad = (fAim - 90) * Math.PI / 180;
+      // Вектор вдоль полотна флага (ширина 1.0 м => полуширина 0.5 м)
+      const txDir = -Math.sin(nRad), tyDir = Math.cos(nRad);
+      const halfW = (Number(fl.width_m) || 1.0) * 0.5;
+      const panelH = Number(fl.panel_h_m) || 2.0;
+      const zBottom = Math.max(0.0, (Number(fl.height_m) || 1.8) - panelH * 0.5);
+      const zTop = zBottom + panelH;
+
+      // Пересечение 2D-отрезка (sx,sy)->(tx,ty) с отрезком полотна флага (fx±txDir*halfW, fy±tyDir*halfW)
+      const rx = txDir * halfW, ry = tyDir * halfW;
+      const denom = dx * (2 * ry) - dy * (2 * rx);
+      if (Math.abs(denom) < 1e-6) return;
+      const qpx = (fx - rx) - sx, qpy = (fy - ry) - sy;
+      const tRay = (qpx * (2 * ry) - qpy * (2 * rx)) / denom;
+      const uSeg = (qpx * dy - qpy * dx) / denom; // от 0 до 1 по ширине флага
+
+      if (tRay > 0.03 && tRay < 0.98) {
+        // Проверка по вертикали (высота полотна 2.0 м)
+        const zHit = sz + dz * tRay;
+        if (zHit < zBottom - 0.15 || zHit > zTop + 0.15) return;
+        const vFade = (zHit < zBottom) ? (1 - (zBottom - zHit)/0.15) : (zHit > zTop ? (1 - (zHit - zTop)/0.15) : 1.0);
+
+        // Мягкость края тени зависит от размера насадки источника (srcWrap)
+        const penumbra = 0.08 + (srcWrap || 0.25) * 0.45;
+        let hMask = 0.0;
+        if (uSeg >= 0 && uSeg <= 1) hMask = 1.0;
+        else if (uSeg < 0 && uSeg > -penumbra) hMask = 1.0 - (-uSeg / penumbra);
+        else if (uSeg > 1 && uSeg < 1 + penumbra) hMask = 1.0 - ((uSeg - 1) / penumbra);
+
+        const block = Math.max(0, Math.min(1, hMask * vFade));
+        trans *= (1.0 - block * 0.96);
+      }
+    });
+    // Проверка перекрытия 3D-луча предметами интерьера (state.studio.props) с учётом их высоты h и поворота rot_deg
+    (state.studio.props || new Array()).forEach(pr => {
+      if (pr.kind === "rug") return;
+      const b = getPropBox(pr);
+      const pH = Number(b.h) || 0.8;
+      if (pH <= 0.05) return;
+      // Предмет стоит от пола (z=0) до z=pH; проверяем пересечение 3D-луча (sx,sy,sz)->(tx,ty,tz) с его OBB
+      const cosR = b.ux[0], sinR = b.ux[1];
+      const toLocal = (wx, wy) => {
+        const rx = wx - b.x, ry = wy - b.y;
+        return [rx * cosR + ry * sinR, -rx * sinR + ry * cosR];
+      };
+      const p0 = toLocal(sx, sy), p1 = toLocal(tx, ty);
+      const ldx = p1[0] - p0[0], ldy = p1[1] - p0[1];
+      let t0 = 0.02, t1 = 0.98;
+      const clipAxis = (o, d, hSize) => {
+        if (Math.abs(d) < 1e-6) return Math.abs(o) <= hSize;
+        let a = (-hSize - o) / d, c = (hSize - o) / d;
+        if (a > c) { const tmp = a; a = c; c = tmp; }
+        t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+        return t0 <= t1;
+      };
+      if (clipAxis(p0[0], ldx, b.hw) && clipAxis(p0[1], ldy, b.hd)) {
+        const tMid = (t0 + t1) * 0.5;
+        const zAtHit = sz + dz * tMid;
+        if (zAtHit <= pH + 0.12) {
+          const vFade = zAtHit <= pH ? 1.0 : Math.max(0, 1.0 - (zAtHit - pH) / 0.12);
+          const maxAtten = (pr.kind === "bg_wall") ? 0.94 : (1.0 - Math.pow(2, -0.25)); trans *= (1.0 - maxAtten * vFade);
+        }
+      }
+    });
+
+    return Math.max(0.04, trans);
+  }
+
+  // 3D-физический расчёт отражателя (плоскость 1.0 м с горизонтальным aim_deg и вертикальным наклоном tilt_deg)
+  function computeReflectorBounce(rItem) {
+    const modXm = Number(state.studio.model_x_m) || 0, modYm = Number(state.studio.model_y_m) || 0;
+    const poseL = (state.studio.model_pose || "стоя").toLowerCase();
+    const effFh = poseL.includes("лёж") ? 0.35 : (poseL.includes("сид") ? 1.20 : (state.studio.face_height_m || 1.6));
+
+    const rAz = (Number(rItem.angle_deg) || 0) * Math.PI / 180;
+    const rDist = Math.max(0.2, Number(rItem.distance_m || 1.2));
+    const rxM = Math.sin(rAz) * rDist, ryM = Math.cos(rAz) * rDist;
+    const rzM = (rItem.height_m != null) ? Number(rItem.height_m) : 1.25;
+
+    const defAim = Math.atan2(modXm - rxM, -(modYm - ryM)) * 180 / Math.PI;
+    const rAimDeg = (typeof rItem.aim_deg === "number") ? rItem.aim_deg : defAim;
+    const nRad = (rAimDeg - 90) * Math.PI / 180;
+    const defTiltRad = Math.atan2(effFh - rzM, Math.max(0.2, Math.hypot(modXm - rxM, modYm - ryM)));
+    const rTiltRad = (typeof rItem.tilt_deg === "number") ? (rItem.tilt_deg * Math.PI / 180) : defTiltRad;
+
+    // 3D-нормаль плоскости отражателя N = (nx, ny, nz)
+    const cosNT = Math.cos(rTiltRad);
+    const nx = Math.cos(nRad) * cosNT, ny = Math.sin(nRad) * cosNT, nz = Math.sin(rTiltRad);
+
+    let incI = 0, incR = 0, incG = 0, incB = 0, rdx = nx, rdy = ny, rdz = nz, wSum = 0;
+    (state.lights || []).forEach(src => {
+      if (src.is_off) return;
+      const st = (src.type || "").toLowerCase(), sr = (src.role || "").toLowerCase();
+      if (st.includes("отражатель") || sr.includes("отражатель") || st.includes("флаг")) return;
+      const opt = getModifierOptics(src);
+      if (opt.isNeg) return;
+
+      const sAz = (Number(src.angle_deg) || 0) * Math.PI / 180;
+      const sDist = Math.max(0.2, Number(src.distance_m || 2.0));
+      const sxM = Math.sin(sAz) * sDist, syM = Math.cos(sAz) * sDist;
+      const szM = (src.height_m != null) ? Number(src.height_m) : 2.0;
+
+      const sDefAim = Math.atan2(modXm - sxM, -(modYm - syM)) * 180 / Math.PI;
+      const sAimRad = (((typeof src.aim_deg === "number") ? src.aim_deg : sDefAim) - 90) * Math.PI / 180;
+      const sDefTilt = Math.atan2(effFh - szM, Math.max(0.2, Math.hypot(modXm - sxM, modYm - syM)));
+      const sTiltRad = (typeof src.tilt_deg === "number") ? (src.tilt_deg * Math.PI / 180) : sDefTilt;
+      const bdx = Math.cos(sAimRad) * Math.cos(sTiltRad), bdy = Math.sin(sAimRad) * Math.cos(sTiltRad), bdz = Math.sin(sTiltRad);
+
+      // 3D-вектор от источника к центру отражателя
+      const vx = rxM - sxM, vy = ryM - syM, vz = rzM - szM;
+      const dSR = Math.max(0.3, Math.hypot(vx, vy, vz));
+      const ux = vx / dSR, uy = vy / dSR, uz = vz / dSR;
+
+      const cosInc = -(ux * nx + uy * ny + uz * nz);
+      if (cosInc <= 0.03) return;
+
+      const cosBeam = ux * bdx + uy * bdy + uz * bdz;
+      const angOff = Math.acos(Math.max(-1, Math.min(1, cosBeam))) * 180 / Math.PI;
+      const halfSpan = Math.max(22, opt.beamDeg * 0.62) + (Math.atan2(0.5 * cosInc, dSR) * 180 / Math.PI);
+      if (angOff > halfSpan * 1.25) return;
+
+      const beamK = angOff <= halfSpan ? Math.cos((angOff / halfSpan) * (Math.PI * 0.45)) : 0.22 * Math.exp(-(angOff - halfSpan) / 18);
+      const srcPwr = Math.pow(2, Number(src.ev_offset || 0)) * Math.max(0.45, Math.min(2.0, sDist / dSR));
+      const flagTr = getFlagTransmission(sxM, syM, szM, rxM, ryM, rzM, opt.wrap); const hitE = srcPwr * beamK * cosInc * flagTr;
+
+      // 3D-закон отражения R = U - 2*(U·N)*N
+      const dotUN = ux * nx + uy * ny + uz * nz;
+      const rx3 = ux - 2 * dotUN * nx, ry3 = uy - 2 * dotUN * ny, rz3 = uz - 2 * dotUN * nz;
+      const mx3 = rx3 * 0.55 + nx * 0.45, my3 = ry3 * 0.55 + ny * 0.45, mz3 = rz3 * 0.55 + nz * 0.45;
+      const mL = Math.hypot(mx3, my3, mz3) || 1;
+
+      const hx = (src.color_hex || "#ffffff").replace("#", "");
+      incI += hitE;
+      incR += hitE * (parseInt(hx.slice(0,2),16)/255 || 1);
+      incG += hitE * (parseInt(hx.slice(2,4),16)/255 || 1);
+      incB += hitE * (parseInt(hx.slice(4,6),16)/255 || 1);
+      rdx += (mx3 / mL) * hitE; rdy += (my3 / mL) * hitE; rdz += (mz3 / mL) * hitE;
+      wSum += hitE;
+    });
+
+    if (wSum > 1e-5) { const rl = Math.hypot(rdx, rdy, rdz) || 1; rdx /= rl; rdy /= rl; rdz /= rl; }
+    const reflOutRad = Math.atan2(rdy, rdx);
+    const gain = Math.pow(2, -0.5 + Number(rItem.ev_offset || 0));
+    return {
+      incI, outPower: incI * gain, rxM, ryM, rzM, nx, ny, nz, reflDirX: rdx, reflDirY: rdy, reflDirZ: rdz, reflOutRad,
+      r: incI > 1e-5 ? incR / incI : 1, g: incI > 1e-5 ? incG / incI : 1, b: incI > 1e-5 ? incB / incI : 1
+    };
+  }
 function drawEditorLightIcon(ctx, lx, ly, cx, my, l, isSel) {
   const { hx, hy, theta } = getRotateHandlePos(l, lx, ly, cx, my);
   const lt = (l.type || "").toLowerCase(), rl = (l.role || "").toLowerCase(), md = (l.modifier || "").toLowerCase();
@@ -655,8 +849,27 @@ function drawEditorLightIcon(ctx, lx, ly, cx, my, l, isSel) {
 
   ctx.save(); ctx.translate(lx, ly); ctx.rotate(theta);
 
-  // Световой пучок
-  if (!opt.isNeg) {
+  // Световой пучок (для отражателя не рисуется как у активного прибора)
+  const isPassiveRefl = lt.includes("отражатель") || rl.includes("отражатель");
+  if (isPassiveRefl && !l.is_off) {
+    const rb = computeReflectorBounce(l);
+    if (rb.outPower > 0.004) {
+      ctx.save();
+      ctx.rotate(rb.reflOutRad - theta);
+      const rLen = Math.max(55, Math.min(240, 145 * Math.pow(rb.outPower, 0.35)));
+      const rCol = md.includes("золот") ? "#f59e0b" : (md.includes("серебр") ? "#38bdf8" : "#fde047");
+      const rGrad = ctx.createLinearGradient(8, 0, rLen, 0);
+      rGrad.addColorStop(0, hexToRgba(rCol, isSel ? 0.52 : 0.38));
+      rGrad.addColorStop(1, hexToRgba(rCol, 0.0));
+      ctx.fillStyle = rGrad;
+      ctx.beginPath(); ctx.moveTo(8, -26); ctx.lineTo(rLen, -26 - Math.tan(0.55) * rLen); ctx.lineTo(rLen, 26 + Math.tan(0.55) * rLen); ctx.lineTo(8, 26); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = hexToRgba(rCol, 0.75); ctx.lineWidth = 1.2; ctx.setLineDash(new Array(4, 4));
+      ctx.beginPath(); ctx.moveTo(8, -26); ctx.lineTo(rLen * 0.85, -26 - Math.tan(0.55) * rLen * 0.85); ctx.moveTo(8, 26); ctx.lineTo(rLen * 0.85, 26 + Math.tan(0.55) * rLen * 0.85); ctx.stroke();
+      ctx.setLineDash(new Array());
+      ctx.restore();
+    }
+  }
+  if (!opt.isNeg && !isPassiveRefl) {
     const evNorm = Math.max(-7, Math.min(7, Number(l.ev_offset || 0))); const pwrScale = Math.max(0.28, Math.min(1.65, 1.0 + evNorm * 0.10));
     const beamLen = (lt.includes("солнц") ? 260 : 210) * pwrScale;
     const halfRad = (opt.beamDeg * 0.5) * Math.PI / 180;
@@ -963,6 +1176,36 @@ function drawEditorCanvas() {
     ctx.fillText(String(state.lights.length + 1), camX, camY);
     ctx.textAlign = "left"; ctx.fillStyle = "#111827"; ctx.fillText(`Камера (${realCamDist.toFixed(2)} м)`, camX + 24, camY);
 
+    // Отрисовка отрезаемых флагами (1.0x2.0 м) теневых зон на 2D-холсте
+    state.lights.forEach(fl => {
+      if (fl.is_off || !isFlagItem(fl)) return;
+      const fRad = (Number(fl.angle_deg) || 0) * Math.PI / 180;
+      const fx = cx + Math.sin(fRad) * (Number(fl.distance_m) || 1.2) * scale;
+      const fy = my + Math.cos(fRad) * (Number(fl.distance_m) || 1.2) * scale;
+      const nRad = (((typeof fl.aim_deg === "number") ? fl.aim_deg : 0) - 90) * Math.PI / 180;
+      const fHalfPx = ((Number(fl.width_m) || 1.0) * 0.5) * scale;
+      const p1x = fx - Math.sin(nRad) * fHalfPx, p1y = fy + Math.cos(nRad) * fHalfPx;
+      const p2x = fx + Math.sin(nRad) * fHalfPx, p2y = fy - Math.cos(nRad) * fHalfPx;
+
+      state.lights.forEach(src => {
+        if (src.is_off || isFlagItem(src) || isReflItem(src)) return;
+        const sRad = (Number(src.angle_deg) || 0) * Math.PI / 180;
+        const sx = cx + Math.sin(sRad) * (Number(src.distance_m) || 2.0) * scale;
+        const sy = my + Math.cos(sRad) * (Number(src.distance_m) || 2.0) * scale;
+        const v1x = p1x - sx, v1y = p1y - sy, v2x = p2x - sx, v2y = p2y - sy;
+        const l1 = Math.hypot(v1x, v1y) || 1, l2 = Math.hypot(v2x, v2y) || 1;
+        const shLen = 280;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.24)";
+        ctx.beginPath();
+        ctx.moveTo(p1x, p1y);
+        ctx.lineTo(p1x + (v1x / l1) * shLen, p1y + (v1y / l1) * shLen);
+        ctx.lineTo(p2x + (v2x / l2) * shLen, p2y + (v2y / l2) * shLen);
+        ctx.lineTo(p2x, p2y);
+        ctx.closePath();
+        ctx.fill();
+      });
+    });
+
     state.lights.forEach((l, idx) => {
       const rad = (l.angle_deg * Math.PI) / 180, lx = cx + Math.sin(rad) * l.distance_m * scale, ly = my + Math.cos(rad) * l.distance_m * scale;
       if (typeof l.aim_deg !== "number") l.aim_deg = Math.round(Math.atan2(cx - lx, -(my - ly)) * 180 / Math.PI);
@@ -970,6 +1213,7 @@ function drawEditorCanvas() {
       ctx.fillStyle = "#111827"; ctx.font = "12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
       ctx.fillText(`${l.role} (${l.angle_deg > 0 ? "+" : ""}${l.angle_deg}° · луч ${l.aim_deg}°)`, lx, ly + 36);
       ctx.fillStyle = "#4b5563"; ctx.fillText(`${l.distance_m.toFixed(2)} м · h ${(l.height_m || 2.0).toFixed(1)} м`, lx, ly + 50);
+
     });
     drawAtmoDevice(ctx, "haze", cx, my, scale, selectedTarget?.kind === "haze");
     drawAtmoDevice(ctx, "wind", cx, my, scale, selectedTarget?.kind === "wind");
@@ -1077,7 +1321,15 @@ function drawEditorCanvas() {
       wTilt.appendChild(tiltWrap);
       inspector.appendChild(wTilt);
 
-      mkField("Высота (м)", inpH);
+            const inpTilt = document.createElement("input"); inpTilt.type = "number"; inpTilt.min = -80; inpTilt.max = 80; inpTilt.step = 5;
+      inpTilt.placeholder = "Авто по высоте";
+      inpTilt.value = (typeof l.tilt_deg === "number") ? l.tilt_deg : "";
+      inpTilt.oninput = () => {
+        if (inpTilt.value === "") delete l.tilt_deg;
+        else l.tilt_deg = Math.max(-80, Math.min(80, Math.round(Number(inpTilt.value))));
+        drawEditorCanvas();
+      };
+      mkField("Высота (м)", inpH); mkField("Наклон по вертикали (° | пусто = авто)", inpTilt);
       const inpE = document.createElement("input"); inpE.type = "number"; inpE.step = "0.33"; inpE.value = l.ev_offset; inpE.oninput = () => { l.ev_offset = Number(inpE.value); drawEditorCanvas(); }; mkField("Мощность (EV)", inpE);
       const inpC = document.createElement("input"); inpC.type = "color"; inpC.value = (l.color_hex?.startsWith("#")) ? l.color_hex : "#fff8ee"; inpC.oninput = () => { l.color_hex = inpC.value; drawEditorCanvas(); }; mkField("Температура (K) / Оттенок на круге (°)", inpC);
     } else if (selectedTarget?.kind === "prop" && state.studio.props && state.studio.props.at(selectedTarget.idx)) {
