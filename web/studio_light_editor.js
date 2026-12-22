@@ -371,7 +371,7 @@ function render3DPreview() {
     const viewAz = Math.atan2(camXm - modXm, camYm - modYm);
 
     const activeLights = state.lights.filter(x => !x.is_off);
-    const isReflItem = (it) => { const t = (it.type || "").toLowerCase(), r = (it.role || "").toLowerCase(); return t.includes("отражатель") || r.includes("отражатель"); };
+    const isReflItem = (it) => { const t = (it.type || "").toLowerCase(), r = (it.role || "").toLowerCase(); return t.includes("отражатель") || r.includes("отражатель") || isVFlatItem(it); };
 
     const directItems = activeLights.filter(l => !isReflItem(l) && !isFlagItem(l));
     const directData = directItems.map(l => {
@@ -427,7 +427,7 @@ function render3DPreview() {
       const dReflMod = Math.max(0.25, Math.hypot(toModX, toModY, toModZ));
       const dotMod = (toModX / dReflMod) * rb.reflDirX + (toModY / dReflMod) * rb.reflDirY + (toModZ / dReflMod) * (rb.reflDirZ || 0);
       const angMod = Math.acos(Math.max(-1, Math.min(1, dotMod))) * 180 / Math.PI;
-      const coneK = angMod <= 52 ? Math.cos((angMod / 52) * (Math.PI * 0.45)) : Math.max(0.0, 0.18 * Math.exp(-(angMod - 52) / 18));
+      const cHalf = rb.outConeHalf || 52; const coneK = angMod <= cHalf ? Math.cos((angMod / cHalf) * (Math.PI * 0.45)) : Math.max(0.0, 0.18 * Math.exp(-(angMod - cHalf) / 18));
       const distFalloff = Math.min(2.2, Math.pow(1.2 / dReflMod, 2));
       const outI = rb.outPower * coneK * distFalloff;
       const md = (rItem.modifier || "").toLowerCase();
@@ -787,9 +787,13 @@ function hexToRgba(hex, alpha) {
       };
     }
   }
+  function isVFlatItem(it) {
+    const t = (it.type || "").toLowerCase(), r = (it.role || "").toLowerCase(), m = (it.modifier || "").toLowerCase();
+    return t.includes("v-flat") || t.includes("v-флет") || m.includes("v-flat") || m.includes("v-флет") || r.includes("v-флет");
+  }
   function isReflItem(it) {
     const t = (it.type || "").toLowerCase(), r = (it.role || "").toLowerCase();
-    return t.includes("отражатель") || r.includes("отражатель");
+    return t.includes("отражатель") || r.includes("отражатель") || isVFlatItem(it);
   }
   function isFlagItem(it) {
     const t = (it.type || "").toLowerCase(), r = (it.role || "").toLowerCase(), m = (it.modifier || "").toLowerCase();
@@ -890,11 +894,17 @@ function hexToRgba(hex, alpha) {
 
     const defAim = Math.atan2(modXm - rxM, -(modYm - ryM)) * 180 / Math.PI;
     const rAimDeg = (typeof rItem.aim_deg === "number") ? rItem.aim_deg : defAim;
-    const nRad = (rAimDeg - 90) * Math.PI / 180;
-    const defTiltRad = Math.atan2(effFh - rzM, Math.max(0.2, Math.hypot(modXm - rxM, modYm - ryM)));
-    const rTiltRad = (typeof rItem.tilt_deg === "number") ? (rItem.tilt_deg * Math.PI / 180) : defTiltRad;
+    const isVF = isVFlatItem(rItem);
+    if (isVF) rItem.tilt_deg = 0; // V-флет всегда стоит строго вертикально
+    const openDeg = isVF ? Math.max(0, Math.min(180, Number(rItem.vflat_angle_deg ?? 90))) : 0;
+    const apertureF = isVF ? Math.sin((openDeg * 0.5) * Math.PI / 180) : 1.0;
+    const focusBoost = isVF ? (1.0 + 0.45 * Math.cos((openDeg * 0.5) * Math.PI / 180) * apertureF) : 1.0;
+    const wingOffsets = isVF ? [-(90 - openDeg * 0.5), (90 - openDeg * 0.5)] : [0];
 
-    // 3D-нормаль плоскости отражателя N = (nx, ny, nz)
+    const nRad = (rAimDeg - 90) * Math.PI / 180;
+    const defTiltRad = isVF ? 0 : Math.atan2(effFh - rzM, Math.max(0.2, Math.hypot(modXm - rxM, modYm - ryM)));
+    const rTiltRad = isVF ? 0 : ((typeof rItem.tilt_deg === "number") ? (rItem.tilt_deg * Math.PI / 180) : defTiltRad);
+
     const cosNT = Math.cos(rTiltRad);
     const nx = Math.cos(nRad) * cosNT, ny = Math.sin(nRad) * cosNT, nz = Math.sin(rTiltRad);
 
@@ -922,8 +932,11 @@ function hexToRgba(hex, alpha) {
       const dSR = Math.max(0.3, Math.hypot(vx, vy, vz));
       const ux = vx / dSR, uy = vy / dSR, uz = vz / dSR;
 
-      const cosInc = -(ux * nx + uy * ny + uz * nz);
-      if (cosInc <= 0.03) return;
+      wingOffsets.forEach(wOffDeg => {
+        const wnRad = (rAimDeg + wOffDeg - 90) * Math.PI / 180;
+        const wnx = Math.cos(wnRad) * cosNT, wny = Math.sin(wnRad) * cosNT, wnz = nz;
+        const cosInc = -(ux * wnx + uy * wny + uz * wnz);
+        if (cosInc <= 0.03) return;
 
       const cosBeam = ux * bdx + uy * bdy + uz * bdz;
       const angOff = Math.acos(Math.max(-1, Math.min(1, cosBeam))) * 180 / Math.PI;
@@ -932,12 +945,12 @@ function hexToRgba(hex, alpha) {
 
       const beamK = angOff <= halfSpan ? Math.cos((angOff / halfSpan) * (Math.PI * 0.45)) : 0.22 * Math.exp(-(angOff - halfSpan) / 18);
       const srcPwr = Math.pow(2, Number(src.ev_offset || 0)) * Math.max(0.45, Math.min(2.0, sDist / dSR));
-      const flagTr = getFlagTransmission(sxM, syM, szM, rxM, ryM, rzM, opt.wrap); const hitE = srcPwr * beamK * cosInc * flagTr;
+      const flagTr = getFlagTransmission(sxM, syM, szM, rxM, ryM, rzM, opt.wrap); const hitE = srcPwr * beamK * cosInc * flagTr * apertureF * focusBoost;
 
       // 3D-закон отражения R = U - 2*(U·N)*N
-      const dotUN = ux * nx + uy * ny + uz * nz;
-      const rx3 = ux - 2 * dotUN * nx, ry3 = uy - 2 * dotUN * ny, rz3 = uz - 2 * dotUN * nz;
-      const mx3 = rx3 * 0.55 + nx * 0.45, my3 = ry3 * 0.55 + ny * 0.45, mz3 = rz3 * 0.55 + nz * 0.45;
+      const dotUN = ux * wnx + uy * wny + uz * wnz;
+        const rx3 = ux - 2 * dotUN * wnx, ry3 = uy - 2 * dotUN * wny, rz3 = uz - 2 * dotUN * wnz;
+        const mx3 = rx3 * 0.55 + wnx * 0.45, my3 = ry3 * 0.55 + wny * 0.45, mz3 = rz3 * 0.55 + wnz * 0.45;
       const mL = Math.hypot(mx3, my3, mz3) || 1;
 
       const hx = (src.color_hex || "#ffffff").replace("#", "");
@@ -945,15 +958,16 @@ function hexToRgba(hex, alpha) {
       incR += hitE * (parseInt(hx.slice(0,2),16)/255 || 1);
       incG += hitE * (parseInt(hx.slice(2,4),16)/255 || 1);
       incB += hitE * (parseInt(hx.slice(4,6),16)/255 || 1);
-      rdx += (mx3 / mL) * hitE; rdy += (my3 / mL) * hitE; rdz += (mz3 / mL) * hitE;
-      wSum += hitE;
+        rdx += (mx3 / mL) * hitE; rdy += (my3 / mL) * hitE; rdz += (mz3 / mL) * hitE;
+        wSum += hitE;
+      });
     });
 
     if (wSum > 1e-5) { const rl = Math.hypot(rdx, rdy, rdz) || 1; rdx /= rl; rdy /= rl; rdz /= rl; }
     const reflOutRad = Math.atan2(rdy, rdx);
-    const gain = Math.pow(2, -0.5 + Number(rItem.ev_offset || 0));
-    return {
-      incI, outPower: incI * gain, rxM, ryM, rzM, nx, ny, nz, reflDirX: rdx, reflDirY: rdy, reflDirZ: rdz, reflOutRad,
+    const isBlackVf = isVFlatItem(rItem) && ((rItem.modifier || "").toLowerCase().includes("чёрн") || (rItem.modifier || "").toLowerCase().includes("черн")); const gain = isBlackVf ? 0.0 : Math.pow(2, -0.5 + Number(rItem.ev_offset || 0));
+    const outConeHalf = isVF ? Math.max(14, Math.min(68, 12 + openDeg * 0.32)) : 52; return {
+      incI, outPower: incI * gain, outConeHalf, openDeg, rxM, ryM, rzM, nx, ny, nz, reflDirX: rdx, reflDirY: rdy, reflDirZ: rdz, reflOutRad,
       r: incI > 1e-5 ? incR / incI : 1, g: incI > 1e-5 ? incG / incI : 1, b: incI > 1e-5 ? incB / incI : 1
     };
   }
@@ -971,7 +985,7 @@ function drawEditorLightIcon(ctx, lx, ly, cx, my, l, isSel) {
   ctx.save(); ctx.translate(lx, ly); ctx.rotate(theta);
 
   // Световой пучок (для отражателя не рисуется как у активного прибора)
-  const isPassiveRefl = lt.includes("отражатель") || rl.includes("отражатель");
+  const isPassiveRefl = isReflItem(l) || isVFlatItem(l);
   if (isPassiveRefl && !l.is_off) {
     const rb = computeReflectorBounce(l);
     if (rb.outPower > 0.004) {
@@ -983,9 +997,9 @@ function drawEditorLightIcon(ctx, lx, ly, cx, my, l, isSel) {
       rGrad.addColorStop(0, hexToRgba(rCol, isSel ? 0.52 : 0.38));
       rGrad.addColorStop(1, hexToRgba(rCol, 0.0));
       ctx.fillStyle = rGrad;
-      ctx.beginPath(); ctx.moveTo(8, -26); ctx.lineTo(rLen, -26 - Math.tan(0.55) * rLen); ctx.lineTo(rLen, 26 + Math.tan(0.55) * rLen); ctx.lineTo(8, 26); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(8, -26); ctx.lineTo(rLen, -26 - Math.tan(((rb.outConeHalf || 52) * 0.65) * Math.PI / 180) * rLen); ctx.lineTo(rLen, 26 + Math.tan(((rb.outConeHalf || 52) * 0.65) * Math.PI / 180) * rLen); ctx.lineTo(8, 26); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = hexToRgba(rCol, 0.75); ctx.lineWidth = 1.2; ctx.setLineDash(new Array(4, 4));
-      ctx.beginPath(); ctx.moveTo(8, -26); ctx.lineTo(rLen * 0.85, -26 - Math.tan(0.55) * rLen * 0.85); ctx.moveTo(8, 26); ctx.lineTo(rLen * 0.85, 26 + Math.tan(0.55) * rLen * 0.85); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(8, -26); ctx.lineTo(rLen * 0.85, -26 - Math.tan(((rb.outConeHalf || 52) * 0.65) * Math.PI / 180) * rLen * 0.85); ctx.moveTo(8, 26); ctx.lineTo(rLen * 0.85, 26 + Math.tan(((rb.outConeHalf || 52) * 0.65) * Math.PI / 180) * rLen * 0.85); ctx.stroke();
       ctx.setLineDash(new Array());
       ctx.restore();
     }
@@ -1455,11 +1469,23 @@ function drawEditorCanvas() {
         drawEditorCanvas();
       };
 
-      tiltWrap.append(inpTiltRange, inpTiltNum);
-      const wTilt = document.createElement("div");
-      wTilt.innerHTML = "<label style='color:#a1a1aa;display:block;margin-bottom:3px;'>Наклон по вертикали (+вниз / −вверх, °)</label>";
-      wTilt.appendChild(tiltWrap);
-      inspector.appendChild(wTilt);
+      if (isVFlatItem(l)) {
+        l.tilt_deg = 0;
+        const vfWrap = document.createElement("div"); vfWrap.style.cssText = "display:flex;align-items:center;gap:6px;";
+        const inpVf = document.createElement("input"); inpVf.type = "range"; inpVf.min = "0"; inpVf.max = "180"; inpVf.step = "5";
+        inpVf.value = String(l.vflat_angle_deg ?? 90); inpVf.style.cssText = "flex:1;cursor:pointer;";
+        const vfVal = document.createElement("span"); vfVal.style.cssText = "color:#38bdf8;font-weight:700;min-width:44px;text-align:right;";
+        vfVal.textContent = `${inpVf.value}°`;
+        inpVf.oninput = () => { l.vflat_angle_deg = Number(inpVf.value); vfVal.textContent = `${l.vflat_angle_deg}°`; drawEditorCanvas(); };
+        vfWrap.append(inpVf, vfVal);
+        mkField("Угол раскрытия V-флета (0–180°)", vfWrap);
+      } else {
+        tiltWrap.append(inpTiltRange, inpTiltNum);
+        const wTilt = document.createElement("div");
+        wTilt.innerHTML = "<label style='color:#a1a1aa;display:block;margin-bottom:3px;'>Наклон по вертикали (+вниз / −вверх, °)</label>";
+        wTilt.appendChild(tiltWrap);
+        inspector.appendChild(wTilt);
+      }
 
             mkField("Высота (м)", inpH);
       const isFl = (l.type || "").toLowerCase().includes("импульс") || (l.type || "").toLowerCase().includes("вспыш");
