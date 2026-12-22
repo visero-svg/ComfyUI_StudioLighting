@@ -391,7 +391,11 @@ function render3DPreview() {
       const coneF = diffDeg <= halfCone ? Math.cos((diffDeg / halfCone) * (Math.PI * 0.45)) : Math.max(0.02, 0.14 * Math.exp(-(diffDeg - halfCone) / 25));
       const hx = (l.color_hex || "#ffffff").replace("#", "");
       const isRing = (l.type || "").toLowerCase().includes("кольц");
-      const basePwr = Math.pow(2, Number(l.ev_offset || 0)) * (dist3dRatio * dist3dRatio);
+      const phys = computeLightPhysics(l);
+      const camRefF = Number(state.camera._ref_f || state.camera.key_aperture || 5.6);
+      if (state.camera._ref_f == null) state.camera._ref_f = camRefF;
+      const camExpGain = Math.pow(camRefF / Math.max(1.0, Number(state.camera.key_aperture || 5.6)), 2) * (Number(state.camera.iso || 100) / 100.0);
+      const basePwr = phys.relGain * camExpGain;
       return {
         src: l, lxM, lyM, dist2d, aimDeg, opt, basePwr,
         vec: {
@@ -430,7 +434,7 @@ function render3DPreview() {
     const skinRgb = skinTone === "af" ? [0.34, 0.21, 0.15] : (skinTone === "as" ? [0.85, 0.72, 0.56] : (skinTone === "tan" ? [0.68, 0.49, 0.37] : [0.88, 0.73, 0.64]));
     const renderOpts = {
       skinRgb,
-      yawDeg: (((Number(state.studio.model_yaw_deg) || 0) - getCamViewAzDeg() + 540) % 360) - 180, pitchDeg: 0, zoom: Number(state.studio.model_zoom || 1.0), panX: Number(state.studio.model_pan_x || 0), panY: Number(state.studio.model_pan_y || 0),
+      yawDeg: (((Number(state.studio.model_yaw_deg) || 0) - getCamViewAzDeg() + 540) % 360) - 180, pitchDeg: 0, zoom: Number(state.studio.model_zoom || 1.0) * ((Number(state.camera.focal_mm) || 50) / (Math.max(0.4, Number(state.camera.distance_m) || 2.0) * 25.0)), panX: Number(state.studio.model_pan_x || 0), panY: Number(state.studio.model_pan_y || 0),
       mode: (state.studio.model_sex === "planes" ? 2.0 : (state.studio.model_sex === "m" ? 1.0 : 0.0)),
       isMale: (state.studio.model_sex || "f") === "m",
       bgRgb, hairRgb: hRgb, hairLen: hLen, lights: glLights
@@ -666,6 +670,98 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+  function parseShutterSec(shStr) {
+    const s = String(shStr || "1/160").replace(",", ".").trim();
+    const m = s.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+    if (m) return Math.max(1e-5, Number(m[1]) / Math.max(1, Number(m[2])));
+    const v = parseFloat(s);
+    return (!isNaN(v) && v > 0) ? v : (1 / 160);
+  }
+
+  function formatFlashFraction(ratio) {
+    if (ratio >= 0.95) return "1/1 (100%)";
+    if (ratio <= 0.012) return "1/64 (мин)";
+    const stopsDown = -Math.log2(Math.max(1e-4, ratio));
+    const whole = Math.floor(stopsDown);
+    const tenths = Math.round((stopsDown - whole) * 10);
+    const denom = Math.pow(2, whole);
+    return tenths > 0 ? `1/${denom} −0.${tenths}` : `1/${denom}`;
+  }
+
+  // Абсолютный фотометрический расчёт от физических органов управления (диммер 0..100% для LED, стопы 5..10 для вспышек)
+  function computeLightPhysics(l) {
+    const modXm = Number(state.studio.model_x_m) || 0, modYm = Number(state.studio.model_y_m) || 0;
+    const poseL = (state.studio.model_pose || "стоя").toLowerCase();
+    const effFh = poseL.includes("лёж") ? 0.35 : (poseL.includes("сид") ? 1.20 : (state.studio.face_height_m || 1.6));
+    const rad = (Number(l.angle_deg) || 0) * Math.PI / 180;
+    const dPlan = Math.max(0.2, Number(l.distance_m || 2.0));
+    const lx = Math.sin(rad) * dPlan, ly = Math.cos(rad) * dPlan;
+    const lz = (l.height_m != null) ? Number(l.height_m) : 2.0;
+
+    const d2dModel = Math.max(0.25, Math.hypot(lx - modXm, ly - modYm));
+    const d3dModel = Math.max(0.30, Math.hypot(d2dModel, lz - effFh));
+    if (l._ref_d3d == null) l._ref_d3d = d3dModel;
+
+    const iso = Math.max(25, Number(state.camera.iso || 100));
+    const fNum = Math.max(1.0, Number(state.camera.key_aperture || 5.6));
+    const tSec = parseShutterSec(state.camera.shutter);
+    const hKey = (250.0 * fNum * fNum) / iso;
+    const eKeyLux = hKey / tSec;
+
+    const md = (l.modifier || "").toLowerCase();
+    const modEff = md.includes("сот") ? 0.34 : (md.includes("октобокс") ? 0.48 : (md.includes("софтбокс") || md.includes("стрип") ? 0.56 : (md.includes("зонт") ? 0.52 : (md.includes("тарелк") ? 0.72 : (md.includes("тубус") ? 0.82 : 0.95)))));
+    const lt = (l.type || "").toLowerCase();
+    const isFlash = lt.includes("импульс") || lt.includes("вспыш");
+    const isNatural = lt.includes("солнц") || lt.includes("окно") || lt.includes("небо");
+
+    if (isFlash) {
+      const maxWs = Number(l.nominal_power) || 500;
+      if (l.flash_stop == null) {
+        const initH = hKey * Math.pow(2, Number(l.ev_offset || 0));
+        const initWs = Math.max(15, Math.min(maxWs, (initH * d3dModel * d3dModel) / (40.0 * modEff)));
+        l.flash_stop = Math.max(5.0, Math.min(10.0, Math.round((10.0 + Math.log2(initWs / maxWs)) * 2) / 2));
+      }
+      const stopVal = Math.max(5.0, Math.min(10.0, Number(l.flash_stop)));
+      const pwrRatio = Math.pow(2, stopVal - 10.0);
+      const actWs = maxWs * pwrRatio;
+      const hVal = (actWs * 40.0 * modEff) / (d3dModel * d3dModel);
+      const luxVal = hVal / tSec;
+      const fStopAtModel = Math.sqrt(Math.max(0.01, (hVal * iso) / 250.0));
+      const relGain = hVal / Math.max(1e-4, hKey);
+      const frac = formatFlashFraction(pwrRatio);
+      return {
+        mode: "flash", d3d: d3dModel, relGain, lux: Math.round(luxVal), fStop: fStopAtModel,
+        ws: Math.round(actWs), maxWs, stopVal, frac,
+        summary: `Стоп ${stopVal.toFixed(1)} (${Math.round(actWs)} Дж · ${frac}) · f/${fStopAtModel.toFixed(1)}`
+      };
+    } else if (isNatural) {
+      const invSqGain = Math.pow(l._ref_d3d / d3dModel, 2);
+      const relGain = Math.pow(2, Number(l.ev_offset || 0)) * invSqGain;
+      const luxVal = eKeyLux * relGain;
+      const fStopAtModel = Math.sqrt(Math.max(0.01, (luxVal * tSec * iso) / 250.0));
+      return {
+        mode: "natural", d3d: d3dModel, relGain, lux: Math.round(luxVal), fStop: fStopAtModel,
+        summary: `${Math.round(luxVal)} лк · f/${fStopAtModel.toFixed(1)}`
+      };
+    } else {
+      const maxW = Number(l.nominal_power) || 300;
+      if (l.dimmer_pct == null) {
+        const initLux = eKeyLux * Math.pow(2, Number(l.ev_offset || 0));
+        const initW = (initLux * d3dModel * d3dModel) / (85.0 * modEff);
+        l.dimmer_pct = Math.max(10, Math.min(100, Math.round((initW / maxW) * 10) * 10));
+      }
+      const pct = Math.max(0, Math.min(100, Math.round(Number(l.dimmer_pct) / 10) * 10));
+      const actW = maxW * (pct / 100.0);
+      const luxVal = (actW * 85.0 * modEff) / (d3dModel * d3dModel);
+      const fStopAtModel = Math.sqrt(Math.max(0.01, (luxVal * tSec * iso) / 250.0));
+      const relGain = luxVal / Math.max(1e-4, eKeyLux);
+      return {
+        mode: "led", d3d: d3dModel, relGain, lux: Math.round(luxVal), fStop: fStopAtModel,
+        watts: Math.round(actW), maxW, pct,
+        summary: `${pct}% (${Math.round(actW)} Вт) · ${Math.round(luxVal)} лк · f/${fStopAtModel.toFixed(1)}`
+      };
+    }
+  }
   function isReflItem(it) {
     const t = (it.type || "").toLowerCase(), r = (it.role || "").toLowerCase();
     return t.includes("отражатель") || r.includes("отражатель");
@@ -1160,12 +1256,30 @@ function drawEditorCanvas() {
     // Фотоаппарат всегда направлен объективом на текущую позицию модели (modX, modY)
     const camX = cx + (Number(state.camera.x_m) || 0) * scale;
     const camY = my + (state.camera.y_m != null ? Number(state.camera.y_m) : Number(state.camera.distance_m || 2.0)) * scale;
-    const realCamDist = Math.hypot((camX - modX) / scale, (camY - modY) / scale);
+    const realCamDist = Math.max(0.35, Math.hypot((camX - modX) / scale, (camY - modY) / scale));
+    if (state.camera._focal_per_m == null) {
+      state.camera._focal_per_m = (Number(state.camera.focal_mm) || 50) / Math.max(0.5, Number(state.camera.distance_m) || 2.0);
+    }
     state.camera.distance_m = Number(realCamDist.toFixed(2));
+    state.camera.focal_mm = Math.max(14, Math.min(300, Math.round(realCamDist * state.camera._focal_per_m)));
     const camAimRad = Math.atan2(modY - camY, modX - camX);
 
-    ctx.strokeStyle = "rgba(37,99,235,0.35)"; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.moveTo(camX, camY); ctx.lineTo(modX, modY); ctx.stroke(); ctx.setLineDash([]);
+    // Отрисовка реального угла обзора объектива (Full-Frame FOV) от камеры к модели
+    const halfFovRad = Math.atan(18.0 / Math.max(14, state.camera.focal_mm));
+    const fovLen = Math.hypot(modX - camX, modY - camY) + 55;
+    ctx.fillStyle = "rgba(59, 130, 246, 0.06)";
+    ctx.beginPath();
+    ctx.moveTo(camX, camY);
+    ctx.lineTo(camX + Math.cos(camAimRad - halfFovRad) * fovLen, camY + Math.sin(camAimRad - halfFovRad) * fovLen);
+    ctx.lineTo(camX + Math.cos(camAimRad + halfFovRad) * fovLen, camY + Math.sin(camAimRad + halfFovRad) * fovLen);
+    ctx.closePath(); ctx.fill();
+
+    ctx.strokeStyle = "rgba(37,99,235,0.38)"; ctx.lineWidth = 1.1; ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(camX, camY); ctx.lineTo(modX, modY);
+    ctx.moveTo(camX, camY); ctx.lineTo(camX + Math.cos(camAimRad - halfFovRad) * fovLen, camY + Math.sin(camAimRad - halfFovRad) * fovLen);
+    ctx.moveTo(camX, camY); ctx.lineTo(camX + Math.cos(camAimRad + halfFovRad) * fovLen, camY + Math.sin(camAimRad + halfFovRad) * fovLen);
+    ctx.stroke(); ctx.setLineDash([]);
 
     ctx.save(); ctx.translate(camX, camY); ctx.rotate(camAimRad);
     ctx.fillStyle = (selectedTarget?.kind === "camera") ? "#2563eb" : "#111827";
@@ -1174,7 +1288,7 @@ function drawEditorCanvas() {
     ctx.restore();
     ctx.fillStyle = "#fff"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(String(state.lights.length + 1), camX, camY);
-    ctx.textAlign = "left"; ctx.fillStyle = "#111827"; ctx.fillText(`Камера (${realCamDist.toFixed(2)} м)`, camX + 24, camY);
+    ctx.textAlign = "left"; ctx.fillStyle = "#111827"; ctx.fillText(`Камера (${realCamDist.toFixed(2)} м · ${state.camera.focal_mm} мм)`, camX + 24, camY);
 
     // Отрисовка отрезаемых флагами (1.0x2.0 м) теневых зон на 2D-холсте
     state.lights.forEach(fl => {
@@ -1212,7 +1326,8 @@ function drawEditorCanvas() {
       ctx.globalAlpha = l.is_off ? 0.35 : 1.0; drawEditorLightIcon(ctx, lx, ly, cx, my, l, selectedTarget?.kind === "light" && selectedTarget.idx === idx); ctx.globalAlpha = 1.0;
       ctx.fillStyle = "#111827"; ctx.font = "12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
       ctx.fillText(`${l.role} (${l.angle_deg > 0 ? "+" : ""}${l.angle_deg}° · луч ${l.aim_deg}°)`, lx, ly + 36);
-      ctx.fillStyle = "#4b5563"; ctx.fillText(`${l.distance_m.toFixed(2)} м · h ${(l.height_m || 2.0).toFixed(1)} м`, lx, ly + 50);
+      ctx.fillStyle = "#4b5563"; const phLbl = (!isFlagItem(l) && !isReflItem(l)) ? ` · ${computeLightPhysics(l).summary}` : "";
+      ctx.fillText(`${l.distance_m.toFixed(2)} м · h ${(l.height_m || 2.0).toFixed(1)} м${phLbl}`, lx, ly + 50);
 
     });
     drawAtmoDevice(ctx, "haze", cx, my, scale, selectedTarget?.kind === "haze");
@@ -1330,7 +1445,82 @@ function drawEditorCanvas() {
         drawEditorCanvas();
       };
       mkField("Высота (м)", inpH); mkField("Наклон по вертикали (° | пусто = авто)", inpTilt);
-      const inpE = document.createElement("input"); inpE.type = "number"; inpE.step = "0.33"; inpE.value = l.ev_offset; inpE.oninput = () => { l.ev_offset = Number(inpE.value); drawEditorCanvas(); }; mkField("Мощность (EV)", inpE);
+      const isFl = (l.type || "").toLowerCase().includes("импульс") || (l.type || "").toLowerCase().includes("вспыш");
+      const isNat = (l.type || "").toLowerCase().includes("солнц") || (l.type || "").toLowerCase().includes("окно") || (l.type || "").toLowerCase().includes("небо");
+
+      if (isFlagItem(l)) {
+        // Для флага регулировка мощности не требуется
+      } else if (isReflItem(l) || isNat) {
+        const inpEvSld = document.createElement("input");
+        inpEvSld.type = "range"; inpEvSld.min = isReflItem(l) ? "-2.0" : "-4.0"; inpEvSld.max = isReflItem(l) ? "2.0" : "4.0"; inpEvSld.step = "0.5";
+        inpEvSld.value = Number(l.ev_offset || 0);
+        const evLbl = document.createElement("span"); evLbl.style.cssText = "color:#38bdf8;font-weight:700;margin-left:6px;";
+        evLbl.textContent = `${Number(inpEvSld.value) >= 0 ? "+" : ""}${Number(inpEvSld.value).toFixed(1)} EV`;
+        inpEvSld.oninput = () => {
+          l.ev_offset = Number(inpEvSld.value);
+          evLbl.textContent = `${l.ev_offset >= 0 ? "+" : ""}${l.ev_offset.toFixed(1)} EV`;
+          drawEditorCanvas();
+        };
+        const rowEv = document.createElement("div"); rowEv.style.cssText = "display:flex;align-items:center;";
+        inpEvSld.style.flex = "1"; rowEv.append(inpEvSld, evLbl);
+        mkField(isReflItem(l) ? "Поправка отражения (база −0.5 EV)" : "Яркость источника (EV)", rowEv);
+      } else {
+        const selNom = document.createElement("select");
+        const nomList = isFl ? new Array(200, 300, 400, 500, 600, 1000, 1200) : new Array(60, 100, 150, 200, 300, 500, 600);
+        const defNom = isFl ? 500 : 300;
+        nomList.forEach(nv => {
+          const op = document.createElement("option"); op.value = nv; op.textContent = isFl ? `${nv} Дж (Ws)` : `${nv} Вт (LED)`;
+          if ((Number(l.nominal_power) || defNom) === nv) op.selected = true;
+          selNom.appendChild(op);
+        });
+        selNom.onchange = () => { l.nominal_power = Number(selNom.value); drawEditorCanvas(); renderInspector(); };
+        mkField(isFl ? "Номинал моноблока (Дж)" : "Номинал прибора (Вт)", selNom);
+
+        // Инициализируем значения перед созданием ползунка
+        computeLightPhysics(l);
+        const inpPwrSld = document.createElement("input");
+        inpPwrSld.type = "range";
+        const pwrBadge = document.createElement("span");
+        pwrBadge.style.cssText = "color:#4ade80;font-weight:700;margin-left:8px;min-width:68px;text-align:right;";
+
+        if (isFl) {
+          inpPwrSld.min = "5.0"; inpPwrSld.max = "10.0"; inpPwrSld.step = "0.5";
+          inpPwrSld.value = Number(l.flash_stop ?? 8.0);
+          pwrBadge.textContent = `${Number(inpPwrSld.value).toFixed(1)} ст.`;
+          inpPwrSld.oninput = () => {
+            l.flash_stop = Number(inpPwrSld.value);
+            const p = computeLightPhysics(l);
+            l.ev_offset = Math.round(Math.log2(Math.max(1e-4, p.relGain)) * 10) / 10;
+            pwrBadge.textContent = `${l.flash_stop.toFixed(1)} ст.`;
+            phCard.innerHTML = `<b style="color:#38bdf8;">Абсолютная фотометрия (1/d²):</b><br>• Энергия импульса: <b style="color:#4ade80;">${p.ws} Дж (${p.frac})</b><br>• На модели (${p.d3d.toFixed(2)} м): <b>f/${p.fStop.toFixed(1)}</b> · ${p.lux} лк`;
+            drawEditorCanvas();
+          };
+        } else {
+          inpPwrSld.min = "0"; inpPwrSld.max = "100"; inpPwrSld.step = "10";
+          inpPwrSld.value = Number(l.dimmer_pct ?? 80);
+          pwrBadge.textContent = `${inpPwrSld.value}%`;
+          inpPwrSld.oninput = () => {
+            l.dimmer_pct = Number(inpPwrSld.value);
+            const p = computeLightPhysics(l);
+            l.ev_offset = p.relGain > 1e-4 ? Math.round(Math.log2(p.relGain) * 10) / 10 : -7.0;
+            pwrBadge.textContent = `${l.dimmer_pct}%`;
+            phCard.innerHTML = `<b style="color:#38bdf8;">Абсолютная фотометрия (1/d²):</b><br>• Мощность LED: <b style="color:#4ade80;">${p.watts} Вт (${p.pct}%)</b><br>• На модели (${p.d3d.toFixed(2)} м): <b>${p.lux} лк</b> (f/${p.fStop.toFixed(1)})`;
+            drawEditorCanvas();
+          };
+        }
+
+        const rowSld = document.createElement("div"); rowSld.style.cssText = "display:flex;align-items:center;";
+        inpPwrSld.style.flex = "1"; rowSld.append(inpPwrSld, pwrBadge);
+        mkField(isFl ? "Мощность вспышки (стопы 5.0–10.0)" : "Диммер постоянного света (0–100%)", rowSld);
+
+        const pInit = computeLightPhysics(l);
+        const phCard = document.createElement("div");
+        phCard.style.cssText = "background:#09090b;border:1px solid #3f3f46;border-radius:5px;padding:7px 9px;color:#e4e4e7;line-height:1.45;";
+        phCard.innerHTML = isFl
+          ? `<b style="color:#38bdf8;">Абсолютная фотометрия (1/d²):</b><br>• Энергия импульса: <b style="color:#4ade80;">${pInit.ws} Дж (${pInit.frac})</b><br>• На модели (${pInit.d3d.toFixed(2)} м): <b>f/${pInit.fStop.toFixed(1)}</b> · ${pInit.lux} лк`
+          : `<b style="color:#38bdf8;">Абсолютная фотометрия (1/d²):</b><br>• Мощность LED: <b style="color:#4ade80;">${pInit.watts} Вт (${pInit.pct}%)</b><br>• На модели (${pInit.d3d.toFixed(2)} м): <b>${pInit.lux} лк</b> (f/${pInit.fStop.toFixed(1)})`;
+        inspector.appendChild(phCard);
+      }
       const inpC = document.createElement("input"); inpC.type = "color"; inpC.value = (l.color_hex?.startsWith("#")) ? l.color_hex : "#fff8ee"; inpC.oninput = () => { l.color_hex = inpC.value; drawEditorCanvas(); }; mkField("Температура (K) / Оттенок на круге (°)", inpC);
     } else if (selectedTarget?.kind === "prop" && state.studio.props && state.studio.props.at(selectedTarget.idx)) {
       const pr = state.studio.props.at(selectedTarget.idx), sp = PROP_SPECS[pr.kind] || PROP_SPECS.cube;
@@ -1347,7 +1537,19 @@ function drawEditorCanvas() {
       inpCol.oninput = () => { pr.color = inpCol.value; drawEditorCanvas(); }; mkField("Цвет объекта", inpCol);
     } else if (selectedTarget?.kind === "camera") {
       inspector.innerHTML = `<div style="font-weight:700;color:#60a5fa;border-bottom:1px solid #27272a;padding-bottom:4px;">Камера</div>`;
-      const inpF = document.createElement("input"); inpF.type = "number"; inpF.value = state.camera.focal_mm || 50; inpF.oninput = () => { state.camera.focal_mm = Number(inpF.value); drawEditorCanvas(); }; mkField("Фокусное (мм)", inpF);
+      const inpF = document.createElement("input"); inpF.type = "number"; inpF.value = state.camera.focal_mm || 50; inpF.oninput = () => {
+        const fNew = Math.max(14, Math.min(300, Number(inpF.value) || 50));
+        state.camera.focal_mm = fNew;
+        state.camera._focal_per_m = fNew / Math.max(0.35, Number(state.camera.distance_m) || 2.0);
+        drawEditorCanvas();
+      }; mkField("Фокусное (мм)", inpF);
+      const inpIso = document.createElement("input"); inpIso.type = "number"; inpIso.step = "50"; inpIso.min = "50"; inpIso.value = state.camera.iso || 100;
+      inpIso.oninput = () => { state.camera.iso = Math.max(25, Number(inpIso.value)); drawEditorCanvas(); };
+      mkField("ISO камеры", inpIso);
+
+      const inpAp = document.createElement("input"); inpAp.type = "number"; inpAp.step = "0.2"; inpAp.min = "1.2"; inpAp.max = "32"; inpAp.value = state.camera.key_aperture || 5.6;
+      inpAp.oninput = () => { state.camera.key_aperture = Math.max(1.0, Number(inpAp.value)); drawEditorCanvas(); };
+      mkField("Рабочая диафрагма (f/)", inpAp);
       const inpCd = document.createElement("input"); inpCd.type = "number"; inpCd.step = "0.1"; inpCd.value = state.camera.distance_m || 2.0; inpCd.oninput = () => {
         const dNew = Math.max(0.5, Number(inpCd.value));
         const mx = Number(state.studio.model_x_m) || 0, my = Number(state.studio.model_y_m) || 0;
@@ -1556,7 +1758,7 @@ function drawEditorCanvas() {
       drawEditorCanvas(); renderInspector();
     } else if (dragTarget.kind === "camera") {
       state.camera.x_m = Math.max(-2.8, Math.min(2.8, Number(m.x.toFixed(2))));
-      state.camera.y_m = Math.max(-2.0, Math.min(2.6, Number(m.y.toFixed(2))));
+      state.camera.y_m = Math.max(-2.0, Math.min(2.6, Number(m.y.toFixed(2)))); if (state.camera._focal_per_m == null) state.camera._focal_per_m = (Number(state.camera.focal_mm) || 50) / Math.max(0.5, Number(state.camera.distance_m) || 2.0);
       drawEditorCanvas(); renderInspector();
       state.camera.distance_m = Math.max(0.6, Math.min(6.0, Number(Math.max(0.6, m.y).toFixed(2)))); drawEditorCanvas(); renderInspector();
     } else if (dragTarget.kind === "rot_atmo") {
