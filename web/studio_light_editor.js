@@ -380,15 +380,28 @@ function render3DPreview() {
       const lxM = Math.sin(rawAz) * dist2d, lyM = Math.cos(rawAz) * dist2d;
       const worldLightAz = Math.atan2(lxM - modXm, lyM - modYm);
       const az = worldLightAz - viewAz;
-      const dh = (l.height_m != null ? Number(l.height_m) : 2.0) - effFh;
-      const el = (typeof l.tilt_deg === "number") ? (l.tilt_deg * Math.PI) / 180 : Math.atan2(dh, dist2d);
-      const dist3dRatio = dist2d / Math.hypot(dist2d, dh);
+      const lzM = (l.height_m != null) ? Number(l.height_m) : 2.0;
+      const dh = lzM - effFh; // положительный, если прибор выше лица
+      const d2dMod = Math.max(0.2, Math.hypot(modXm - lxM, modYm - lyM));
+      const d3dMod = Math.max(0.25, Math.hypot(d2dMod, dh));
+      // Вектор направления от модели к прибору (для шейдера)
+      const el = Math.atan2(dh, d2dMod);
+
+      // 3D-единичный вектор от прибора на лицо модели M
+      const mx3 = (modXm - lxM) / d3dMod, my3 = (modYm - lyM) / d3dMod, mz3 = (effFh - lzM) / d3dMod;
+      // 3D-единичный вектор оси луча прибора B (tilt_deg: <0 вниз, >0 вверх)
       const toModelDeg = Math.atan2(modXm - lxM, -(modYm - lyM)) * 180 / Math.PI;
-      const aimDeg = (typeof l.aim_deg === "number") ? l.aim_deg : toModelDeg;
-      let diffDeg = Math.abs(aimDeg - toModelDeg); while (diffDeg > 180) diffDeg = Math.abs(diffDeg - 360);
+      const aimDeg = (typeof l.aim_deg === "number") ? l.aim_deg : toModelDeg; const aimRad = (aimDeg - 90) * Math.PI / 180;
+      const autoTiltRad = Math.atan2(effFh - lzM, d2dMod);
+      const tiltRad = (typeof l.tilt_deg === "number") ? (l.tilt_deg * Math.PI / 180) : autoTiltRad;
+      const bx3 = Math.cos(aimRad) * Math.cos(tiltRad), by3 = Math.sin(aimRad) * Math.cos(tiltRad), bz3 = Math.sin(tiltRad);
+
+      // Истинный 3D-угол между осью луча и лицом модели (учитывает и горизонтальный поворот, и вертикальный наклон!)
+      const dotBM = Math.max(-1, Math.min(1, mx3 * bx3 + my3 * by3 + mz3 * bz3));
+      const diffDeg = Math.acos(dotBM) * 180 / Math.PI;
       const opt = getModifierOptics(l);
       const halfCone = Math.max(8, opt.beamDeg * 0.65);
-      const coneF = diffDeg <= halfCone ? Math.cos((diffDeg / halfCone) * (Math.PI * 0.45)) : Math.max(0.02, 0.14 * Math.exp(-(diffDeg - halfCone) / 25));
+      const coneF = diffDeg <= halfCone ? Math.cos((diffDeg / halfCone) * (Math.PI * 0.45)) : Math.max(0.01, 0.12 * Math.exp(-(diffDeg - halfCone) / 22));
       const hx = (l.color_hex || "#ffffff").replace("#", "");
       const isRing = (l.type || "").toLowerCase().includes("кольц");
       const phys = computeLightPhysics(l);
@@ -724,7 +737,13 @@ function hexToRgba(hex, alpha) {
       const stopVal = Math.max(5.0, Math.min(10.0, Number(l.flash_stop)));
       const pwrRatio = Math.pow(2, stopVal - 10.0);
       const actWs = maxWs * pwrRatio;
-      const hVal = (actWs * 40.0 * modEff) / (d3dModel * d3dModel);
+      const bAimRf = (((typeof l.aim_deg === "number") ? l.aim_deg : (Math.atan2(modXm - lx, -(modYm - ly)) * 180 / Math.PI)) - 90) * Math.PI / 180;
+      const bTiltRf = (typeof l.tilt_deg === "number") ? (l.tilt_deg * Math.PI / 180) : Math.atan2(effFh - lz, d2dModel);
+      const dotLf = Math.max(-1, Math.min(1, ((modXm - lx)/d3dModel)*Math.cos(bAimRf)*Math.cos(bTiltRf) + ((modYm - ly)/d3dModel)*Math.sin(bAimRf)*Math.cos(bTiltRf) + ((effFh - lz)/d3dModel)*Math.sin(bTiltRf)));
+      const ang3df = Math.acos(dotLf) * 180 / Math.PI;
+      const hCf = Math.max(8, getModifierOptics(l).beamDeg * 0.65);
+      const beamAttnf = ang3df <= hCf ? Math.cos((ang3df / hCf) * (Math.PI * 0.45)) : Math.max(0.01, 0.12 * Math.exp(-(ang3df - hCf) / 22));
+      const hVal = ((actWs * 40.0 * modEff) / (d3dModel * d3dModel)) * beamAttnf;
       const luxVal = hVal / tSec;
       const fStopAtModel = Math.sqrt(Math.max(0.01, (hVal * iso) / 250.0));
       const relGain = hVal / Math.max(1e-4, hKey);
@@ -752,7 +771,13 @@ function hexToRgba(hex, alpha) {
       }
       const pct = Math.max(0, Math.min(100, Math.round(Number(l.dimmer_pct) / 10) * 10));
       const actW = maxW * (pct / 100.0);
-      const luxVal = (actW * 85.0 * modEff) / (d3dModel * d3dModel);
+      const bAimR = (((typeof l.aim_deg === "number") ? l.aim_deg : (Math.atan2(modXm - lx, -(modYm - ly)) * 180 / Math.PI)) - 90) * Math.PI / 180;
+      const bTiltR = (typeof l.tilt_deg === "number") ? (l.tilt_deg * Math.PI / 180) : Math.atan2(effFh - lz, d2dModel);
+      const dotL = Math.max(-1, Math.min(1, ((modXm - lx)/d3dModel)*Math.cos(bAimR)*Math.cos(bTiltR) + ((modYm - ly)/d3dModel)*Math.sin(bAimR)*Math.cos(bTiltR) + ((effFh - lz)/d3dModel)*Math.sin(bTiltR)));
+      const ang3d = Math.acos(dotL) * 180 / Math.PI;
+      const hC = Math.max(8, getModifierOptics(l).beamDeg * 0.65);
+      const beamAttn = ang3d <= hC ? Math.cos((ang3d / hC) * (Math.PI * 0.45)) : Math.max(0.01, 0.12 * Math.exp(-(ang3d - hC) / 22));
+      const luxVal = ((actW * 85.0 * modEff) / (d3dModel * d3dModel)) * beamAttn;
       const fStopAtModel = Math.sqrt(Math.max(0.01, (luxVal * tSec * iso) / 250.0));
       const relGain = luxVal / Math.max(1e-4, eKeyLux);
       return {
@@ -1397,7 +1422,7 @@ function drawEditorCanvas() {
       const inpD = document.createElement("input"); inpD.type = "number"; inpD.step = "0.1"; inpD.value = l.distance_m; inpD.oninput = () => { l.distance_m = Math.max(0.3, Number(inpD.value)); drawEditorCanvas(); }; mkField("Дистанция (м)", inpD);
             const fh = state.studio.face_height_m || 1.6;
       if (typeof l.tilt_deg !== "number") {
-        l.tilt_deg = Math.round(Math.atan2((l.height_m || 2.0) - fh, Math.max(0.2, l.distance_m || 1.8)) * 180 / Math.PI);
+        l.tilt_deg = Math.round(Math.atan2(fh - (l.height_m || 2.0), Math.max(0.2, l.distance_m || 1.8)) * 180 / Math.PI);
       }
 
       const tiltWrap = document.createElement("div");
@@ -1436,15 +1461,7 @@ function drawEditorCanvas() {
       wTilt.appendChild(tiltWrap);
       inspector.appendChild(wTilt);
 
-            const inpTilt = document.createElement("input"); inpTilt.type = "number"; inpTilt.min = -80; inpTilt.max = 80; inpTilt.step = 5;
-      inpTilt.placeholder = "Авто по высоте";
-      inpTilt.value = (typeof l.tilt_deg === "number") ? l.tilt_deg : "";
-      inpTilt.oninput = () => {
-        if (inpTilt.value === "") delete l.tilt_deg;
-        else l.tilt_deg = Math.max(-80, Math.min(80, Math.round(Number(inpTilt.value))));
-        drawEditorCanvas();
-      };
-      mkField("Высота (м)", inpH); mkField("Наклон по вертикали (° | пусто = авто)", inpTilt);
+            mkField("Высота (м)", inpH);
       const isFl = (l.type || "").toLowerCase().includes("импульс") || (l.type || "").toLowerCase().includes("вспыш");
       const isNat = (l.type || "").toLowerCase().includes("солнц") || (l.type || "").toLowerCase().includes("окно") || (l.type || "").toLowerCase().includes("небо");
 
