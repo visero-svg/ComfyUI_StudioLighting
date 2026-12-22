@@ -29,3 +29,24 @@ NODE_DISPLAY_NAME_MAPPINGS = {
 WEB_DIRECTORY = "./web"
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
+try:
+    import os
+    from aiohttp import web
+    from server import PromptServer
+
+    @PromptServer.instance.routes.get("/studiolight/models")
+    async def list_studiolight_models(request):
+        models_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "models")
+        os.makedirs(models_dir, exist_ok=True)
+        files = []
+        for root_dir, _, fnames in os.walk(models_dir):
+            if "_tmp" in root_dir:
+                continue
+            for fn in fnames:
+                if fn.lower().endswith((".glb", ".obj")):
+                    rel = os.path.relpath(os.path.join(root_dir, fn), models_dir).replace("\\", "/")
+                    files.append(rel)
+        files.sort()
+        return web.json_response({"models": files})
+except Exception:
+    pass

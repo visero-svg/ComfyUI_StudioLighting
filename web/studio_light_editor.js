@@ -1,3 +1,28 @@
+(function loadBuiltinModelsScript() {
+  if (window.StudioBuiltinModels) return;
+  const s = document.createElement("script");
+  /* removed builtin */
+  document.head.appendChild(s);
+})();
+(function load3DMeshScript() {
+  if (window.Studio3DMesh) return;
+  const s = document.createElement("script");
+  s.src = "/extensions/ComfyUI_StudioLightAnalyzer/studio_3d_mesh.js"; s.onload = () => { fetch("/studiolight/models").then(r => r.json()).then(d => {
+  const savedF = localStorage.getItem("sz_studio_model_file"); const listF = d.models || new Array(); const femF = listF.find(x => x.toLowerCase().includes("european-woman-head")); const f = (savedF && listF.includes(savedF)) ? savedF : (femF || listF[0]);
+  if (f && f !== "none_2d" && window.Studio3DMesh && window.Studio3DMesh.selectModelFile) {
+    window.Studio3DMesh.selectModelFile(f, () => { if (typeof render3DPreview === "function") render3DPreview(); });
+  } else if (window.Studio3DMesh && window.Studio3DMesh.markReady) {
+    window.Studio3DMesh.markReady();
+  }
+}).catch(() => {}); }; /* PredloadModels */
+  document.head.appendChild(s);
+})();
+(function load3DHeadScript() {
+  if (window.Studio3DHead) return;
+  const s = document.createElement("script");
+  /* removed 3d_head */
+  document.head.appendChild(s);
+})();
 import { app } from "../../scripts/app.js";
 
 const DEFAULT_DATA = {
@@ -120,7 +145,7 @@ function openStudioEditorModal(node, jsonWidget) {
   } catch (e) { state = cloneData(DEFAULT_DATA); }
   if (!state.lights) state.lights = new Array();
   if (!state.studio) state.studio = cloneData(DEFAULT_DATA.studio);
-  if (!state.camera) state.camera = cloneData(DEFAULT_DATA.camera);
+  if (!state.camera) state.camera = cloneData(DEFAULT_DATA.camera); if (state.camera.x_m == null) state.camera.x_m = 0; if (state.camera.y_m == null) state.camera.y_m = Number(state.camera.distance_m || 2.0);
 
   let selectedTarget = state.lights.length > 0 ? { kind: "light", idx: 0 } : { kind: "camera" };
   let dragTarget = null, scale = 85;
@@ -282,8 +307,124 @@ function applyEditorSCurve(v, scale) {
   return Math.max(0, Math.min(255, Math.round(blended * scale)));
 }
 
+  prevCvs.style.cursor = "grab";
+  prevCvs.title = "Колёсико: зум | Перетаскивание: сдвиг кадра | Двойной клик: сброс";
+  let pvDrag = null;
+  prevCvs.onwheel = (e) => {
+    e.preventDefault();
+    const curZ = Number(state.studio.model_zoom || 1.0);
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    state.studio.model_zoom = Math.max(0.22, Math.min(3.5, curZ * factor));
+    render3DPreview();
+  };
+  prevCvs.oncontextmenu = (e) => e.preventDefault();
+  prevCvs.onmousedown = (e) => {
+    pvDrag = { viewAz0: getCamViewAzDeg(),
+      x: e.clientX, y: e.clientY,
+      pan: (e.button === 2 || e.shiftKey),
+      yaw0: Number(state.studio.model_yaw_deg || 0),
+      pitch0: Number(state.studio.model_pitch_deg || 0),
+      px0: Number(state.studio.model_pan_x || 0),
+      py0: Number(state.studio.model_pan_y || 0)
+    };
+    prevCvs.style.cursor = "grabbing";
+  };
+  window.addEventListener("mousemove", (e) => {
+    if (!pvDrag) return;
+    const dx = e.clientX - pvDrag.x, dy = e.clientY - pvDrag.y;
+    if (pvDrag.pan) {
+      const z = Math.max(0.22, Number(state.studio.model_zoom || 1.0));
+      state.studio.model_pan_x = pvDrag.px0 + (dx / prevCvs.width) * (1.2 / z);
+      state.studio.model_pan_y = pvDrag.py0 - (dy / prevCvs.height) * (1.2 / z);
+    } else {
+      let wYaw = Math.round(pvDrag.yaw0 + dx * 0.7); wYaw = ((wYaw + 540) % 360) - 180; state.studio.model_yaw_deg = wYaw;
+      state.studio.model_pitch_deg = Math.round(Math.max(-65, Math.min(65, pvDrag.pitch0 + dy * 0.5)));
+    }
+    drawEditorCanvas(); if (selectedTarget?.kind === "model" || selectedTarget?.kind === "bg") renderInspector();
+  });
+  window.addEventListener("mouseup", () => { if (pvDrag) { pvDrag = null; prevCvs.style.cursor = "grab"; } });
+  prevCvs.ondblclick = () => {
+    state.studio.model_yaw_deg = Math.round(getCamViewAzDeg()); state.studio.model_pitch_deg = 0;
+    state.studio.model_zoom = 1.0; state.studio.model_pan_x = 0; state.studio.model_pan_y = 0;
+    render3DPreview();
+  };
+  function getCamViewAzDeg() {
+    const modXm = Number(state.studio.model_x_m) || 0, modYm = Number(state.studio.model_y_m) || 0;
+    const camXm = Number(state.camera.x_m) || 0;
+    const camYm = (state.camera.y_m != null ? Number(state.camera.y_m) : Number(state.camera.distance_m || 2.0));
+    return Math.atan2(camXm - modXm, camYm - modYm) * 180 / Math.PI;
+  }
 function render3DPreview() {
-  const ctx = prevCvs.getContext("2d"), w = prevCvs.width, h = prevCvs.height;
+  if (window.Studio3DMesh) {
+    const w = prevCvs.width, h = prevCvs.height, fh = state.studio.face_height_m || 1.6;
+    const poseL = (state.studio.model_pose || "стоя").toLowerCase();
+    const effFh = poseL.includes("лёж") ? 0.35 : (poseL.includes("сид") ? 1.20 : fh);
+    const hairStyle = state.studio.hair_style || "bob";
+    const hLen = hairStyle === "none" ? 0.0 : (hairStyle === "short" ? 0.25 : (hairStyle === "long" ? 0.95 : 0.58));
+    const hairHex = (state.studio.hair_color || "#2b1d14").replace("#", "");
+    const hRgb = [(parseInt(hairHex.slice(0,2),16)||43)/255, (parseInt(hairHex.slice(2,4),16)||29)/255, (parseInt(hairHex.slice(4,6),16)||20)/255];
+    const bgStr = (state.studio.bg_type || "").toLowerCase();
+    const bgRgb = (bgStr.includes("бел") || bgStr.includes("циклорам")) ? [0.78,0.80,0.84] : (bgStr.includes("сер") ? [0.34,0.36,0.40] : [0.11,0.12,0.15]);
+
+    const modXm = Number(state.studio.model_x_m) || 0, modYm = Number(state.studio.model_y_m) || 0;
+    const camXm = Number(state.camera.x_m) || 0, camYm = (state.camera.y_m != null ? Number(state.camera.y_m) : Number(state.camera.distance_m || 2.0));
+    const viewAz = Math.atan2(camXm - modXm, camYm - modYm);
+
+    const activeLights = state.lights.filter(x => !x.is_off);
+    const glLights = activeLights.map(l => {
+      // Мировые координаты прибора (в метрах) относительно текущей позиции модели
+      const rawAz = (Number(l.angle_deg) || 0) * Math.PI / 180;
+      const dist2d = Math.max(0.2, Number(l.distance_m || 2.0));
+      const lxM = modXm + Math.sin(rawAz) * dist2d;
+      const lyM = modYm + Math.cos(rawAz) * dist2d;
+
+      // Истинный азимут прибора от модели и угол в системе координат камеры
+      const worldLightAz = Math.atan2(lxM - modXm, lyM - modYm);
+      const az = worldLightAz - viewAz;
+
+      const dh = (l.height_m != null ? Number(l.height_m) : 2.0) - effFh;
+      const el = (typeof l.tilt_deg === "number") ? (l.tilt_deg * Math.PI) / 180 : Math.atan2(dh, dist2d);
+      const dist3dRatio = dist2d / Math.hypot(dist2d, dh);
+
+      const toModelDeg = Math.atan2(modXm - lxM, -(modYm - lyM)) * 180 / Math.PI;
+      const aimDeg = (typeof l.aim_deg === "number") ? l.aim_deg : toModelDeg;
+      let diffDeg = Math.abs(aimDeg - toModelDeg); while (diffDeg > 180) diffDeg = Math.abs(diffDeg - 360);
+      const opt = getModifierOptics(l);
+      const halfCone = Math.max(8, opt.beamDeg * 0.65);
+      const coneF = diffDeg <= halfCone ? Math.cos((diffDeg / halfCone) * (Math.PI * 0.45)) : Math.max(0.02, 0.14 * Math.exp(-(diffDeg - halfCone) / 25));
+      const hx = (l.color_hex || "#ffffff").replace("#", "");
+      const isRing = (l.type || "").toLowerCase().includes("кольц");
+      return {
+        x: Math.sin(az) * Math.cos(el), y: Math.sin(el), z: Math.cos(az) * Math.cos(el),
+        i: Math.pow(2, l.ev_offset || 0) * coneF * (dist3dRatio * dist3dRatio),
+        r: parseInt(hx.slice(0,2),16)/255 || 1, g: parseInt(hx.slice(2,4),16)/255 || 1, b: parseInt(hx.slice(4,6),16)/255 || 1,
+        isNeg: opt.isNeg, wrap: opt.wrap, specPow: opt.specPow, specAmp: opt.specAmp, shape: isRing ? 2 : 1
+      };
+    });
+    prevCvs.title = `Диагностика: Камера ${(viewAz*180/Math.PI).toFixed(0)}° | Голова ${(Number(state.studio.model_yaw_deg)||0).toFixed(0)}°`;
+    const skinTone = state.studio.skin_tone || "eu";
+    const skinRgb = skinTone === "af" ? [0.34, 0.21, 0.15] : (skinTone === "as" ? [0.85, 0.72, 0.56] : (skinTone === "tan" ? [0.68, 0.49, 0.37] : [0.88, 0.73, 0.64]));
+    const renderOpts = {
+      skinRgb,
+      yawDeg: (((Number(state.studio.model_yaw_deg) || 0) - getCamViewAzDeg() + 540) % 360) - 180, pitchDeg: 0, zoom: Number(state.studio.model_zoom || 1.0), panX: Number(state.studio.model_pan_x || 0), panY: Number(state.studio.model_pan_y || 0),
+      mode: (state.studio.model_sex === "planes" ? 2.0 : (state.studio.model_sex === "m" ? 1.0 : 0.0)),
+      isMale: (state.studio.model_sex || "f") === "m",
+      bgRgb, hairRgb: hRgb, hairLen: hLen, lights: glLights
+    };
+    if (window.Studio3DMesh) {
+
+      if (window.Studio3DMesh.isWaiting && window.Studio3DMesh.isWaiting() && state.studio.model_file !== "none_2d") {
+        return;
+      }
+      if (window.Studio3DMesh.hasMesh() && window.Studio3DMesh.render(prevCvs, renderOpts)) {
+        const camD = state.camera.distance_m || 2.0;
+        const blockedBy = activeLights.find(l => Math.abs(l.angle_deg || 0) <= 12 && (l.distance_m || 2) < (camD - 0.15) && (l.height_m || 2) < 2.1);
+        prevCvs.style.boxShadow = blockedBy ? "0 0 0 2.5px #c8372d" : "none";
+        return;
+      }
+    }
+  }
+  prevCvs.dataset.ctx = "2d"; const ctx = prevCvs.getContext("2d"), w = prevCvs.width, h = prevCvs.height;
   const img = ctx.createImageData(w, h), d = img.data, fh = state.studio.face_height_m || 1.6;
   const hairStyle = state.studio.hair_style || "bob";
   const atm = state.studio.atmosphere || { haze: "none", wind: "none", wind_dir: "front" };
@@ -295,10 +436,16 @@ function render3DPreview() {
   const hbBase = (parseInt(hairHex.slice(4, 6), 16) || 20) / 255;
 
   const activeLights = state.lights.filter(function(x) { return !x.is_off; }); const vecs = activeLights.map(l => {
-    const az = (l.angle_deg * Math.PI) / 180;
-    const el = (typeof l.tilt_deg === "number")
-      ? (l.tilt_deg * Math.PI) / 180
-      : Math.atan2((l.height_m || 2) - fh, Math.max(0.2, l.distance_m || 2));
+    const modXm = Number(state.studio.model_x_m) || 0, modYm = Number(state.studio.model_y_m) || 0;
+      const camXm = Number(state.camera.x_m) || 0, camYm = (state.camera.y_m != null ? Number(state.camera.y_m) : Number(state.camera.distance_m || 2.0));
+      const viewAz = Math.atan2(camXm - modXm, camYm - modYm);
+      const az = ((l.angle_deg * Math.PI) / 180) - viewAz;
+    const poseL = (state.studio.model_pose || "стоя").toLowerCase();
+    const effFh = poseL.includes("лёж") ? 0.35 : (poseL.includes("сид") ? 1.20 : fh);
+    const dh = (l.height_m != null ? Number(l.height_m) : 2.0) - effFh;
+    const dist2d = Math.max(0.2, Number(l.distance_m || 2.0));
+    const el = (typeof l.tilt_deg === "number") ? (l.tilt_deg * Math.PI) / 180 : Math.atan2(dh, dist2d);
+    const dist3dRatio = dist2d / Math.hypot(dist2d, dh);
     const hx = (l.color_hex || "#ffffff").replace("#", "");
     const toModelDeg = Math.atan2(-Math.sin(az), Math.cos(az)) * 180 / Math.PI;
     const aimDeg = (typeof l.aim_deg === "number") ? l.aim_deg : toModelDeg;
@@ -316,7 +463,7 @@ function render3DPreview() {
       x: Math.sin(az) * Math.cos(el),
       y: Math.sin(el),
       z: Math.cos(az) * Math.cos(el),
-      i: Math.pow(2, l.ev_offset || 0) * coneFactor,
+      i: Math.pow(2, l.ev_offset || 0) * coneFactor * (dist3dRatio * dist3dRatio),
       role: l.role || "", r: parseInt(hx.slice(0, 2), 16) / 255 || 1,
       g: parseInt(hx.slice(2, 4), 16) / 255 || 1,
       b: parseInt(hx.slice(4, 6), 16) / 255 || 1,
@@ -380,9 +527,7 @@ function render3DPreview() {
           g += total * (hgBase * 0.85 + 0.15) * v.g;
           b += total * (hbBase * 0.85 + 0.15) * v.b;
         });
-        d[idx] = Math.min(255, r * 240);
-        d[idx + 1] = Math.min(255, g * 235);
-        d[idx + 2] = Math.min(255, b * 230);
+        d[idx] = applyEditorSCurve(r, 236); d[idx + 1] = applyEditorSCurve(g, 230); d[idx + 2] = applyEditorSCurve(b, 224);
         d[idx + 3] = 255;
       } else if (d2 <= 1.0 || sd2 <= 1.0) {
         const useHead = d2 <= 1.0;
@@ -417,7 +562,16 @@ function render3DPreview() {
           }
 
           // Характер светотени по размеру насадки (wrap lighting)
-          const diff = Math.max(0, (rawDot + v.opt.wrap) / (1.0 + v.opt.wrap));
+          let browNoseShadow = 1.0;
+          if (useHead && v.y > 0.25) {
+            const underNose = (ny < -0.05 && ny > -0.28 && Math.abs(nx + v.x * 0.28) < 0.16);
+            const eyeSockets = (ny > 0.04 && ny < 0.22 && Math.abs(Math.abs(nx + v.x * 0.15) - 0.32) < 0.14);
+            const underChin = (ny < -0.76);
+            if (underNose || eyeSockets || underChin) {
+              browNoseShadow = Math.max(0.18, 1.0 - (v.y - 0.25) * (1.25 - v.opt.wrap * 0.85));
+            }
+          }
+          const diff = Math.max(0, (rawDot + v.opt.wrap) / (1.0 + v.opt.wrap)) * browNoseShadow;
 
           // Зеркальный блик по Блинн-Фонгу (зависит от жёсткости насадки)
           const hx = v.x, hy = v.y, hz = v.z + 1.0;
@@ -439,9 +593,7 @@ function render3DPreview() {
           b += contrib * v.b;
         });
 
-        d[idx] = Math.max(0, Math.min(255, r * 225));
-        d[idx + 1] = Math.max(0, Math.min(255, g * 205));
-        d[idx + 2] = Math.max(0, Math.min(255, b * 195));
+        d[idx] = applyEditorSCurve(r, 228); d[idx + 1] = applyEditorSCurve(g, 204); d[idx + 2] = applyEditorSCurve(b, 190);
         d[idx + 3] = 255;
       } else {
         d[idx] = 28; d[idx + 1] = 28; d[idx + 2] = 32; d[idx + 3] = 255;
@@ -766,13 +918,50 @@ function drawEditorCanvas() {
     ctx.fillStyle = (selectedTarget?.kind === "bg") ? "#2563eb" : "#9ca3af"; ctx.fillRect(cx - 140, bgY - 5, 280, 10);
     ctx.fillStyle = "#4b5563"; ctx.font = "12px sans-serif"; ctx.textAlign = "left"; ctx.fillText(`Фон: ${(state.studio.model_to_bg_m || 2.5).toFixed(2)} м`, cx + 148, bgY + 4);
 
-    drawPropShadowsAndItems(ctx, cx, my, scale); ctx.fillStyle = "#d1d5db"; ctx.strokeStyle = "#4b5563"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(cx, my, 22, 12, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#1f2937"; ctx.beginPath(); ctx.arc(cx, my, 8, 0, Math.PI*2); ctx.fill();
+    const modX = cx + (Number(state.studio.model_x_m) || 0) * scale;
+    const modY = my + (Number(state.studio.model_y_m) || 0) * scale;
+    const yawRad = (90 - (Number(state.studio.model_yaw_deg) || 0)) * Math.PI / 180;
+    const isModSel = selectedTarget?.kind === "model" || selectedTarget?.kind === "bg";
 
-    const camY = my + (state.camera.distance_m || 2.0) * scale;
-    ctx.fillStyle = (selectedTarget?.kind === "camera") ? "#2563eb" : "#111827"; ctx.beginPath(); ctx.roundRect(cx - 17, camY - 12, 34, 24, 4); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(state.lights.length + 1), cx, camY);
-    ctx.textAlign = "left"; ctx.fillStyle = "#111827"; ctx.fillText(`Камера (${(state.camera.distance_m || 2).toFixed(2)} м)`, cx + 24, camY);
+    drawPropShadowsAndItems(ctx, modX, modY, scale);
+    ctx.save();
+    ctx.translate(modX, modY);
+    ctx.rotate(yawRad - Math.PI / 2);
+    ctx.fillStyle = isModSel ? "#dbeafe" : "#d1d5db";
+    ctx.strokeStyle = isModSel ? "#2563eb" : "#4b5563";
+    ctx.lineWidth = isModSel ? 2.5 : 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, 22, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Нос (указывает направление взгляда модели)
+    ctx.fillStyle = isModSel ? "#2563eb" : "#374151";
+    ctx.beginPath(); ctx.moveTo(-4, 7); ctx.lineTo(0, 15); ctx.lineTo(4, 7); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#1f2937"; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Синяя ручка поворота модели на холсте
+    const mhx = modX + Math.cos(yawRad) * 44, mhy = modY + Math.sin(yawRad) * 44;
+    ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(modX, modY); ctx.lineTo(mhx, mhy); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#2563eb"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(mhx, mhy, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Фотоаппарат всегда направлен объективом на текущую позицию модели (modX, modY)
+    const camX = cx + (Number(state.camera.x_m) || 0) * scale;
+    const camY = my + (state.camera.y_m != null ? Number(state.camera.y_m) : Number(state.camera.distance_m || 2.0)) * scale;
+    const realCamDist = Math.hypot((camX - modX) / scale, (camY - modY) / scale);
+    state.camera.distance_m = Number(realCamDist.toFixed(2));
+    const camAimRad = Math.atan2(modY - camY, modX - camX);
+
+    ctx.strokeStyle = "rgba(37,99,235,0.35)"; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(camX, camY); ctx.lineTo(modX, modY); ctx.stroke(); ctx.setLineDash([]);
+
+    ctx.save(); ctx.translate(camX, camY); ctx.rotate(camAimRad);
+    ctx.fillStyle = (selectedTarget?.kind === "camera") ? "#2563eb" : "#111827";
+    ctx.beginPath(); ctx.roundRect(-14, -17, 26, 34, 4); ctx.fill();
+    ctx.fillStyle = "#374151"; ctx.fillRect(12, -9, 7, 18);
+    ctx.restore();
+    ctx.fillStyle = "#fff"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(String(state.lights.length + 1), camX, camY);
+    ctx.textAlign = "left"; ctx.fillStyle = "#111827"; ctx.fillText(`Камера (${realCamDist.toFixed(2)} м)`, camX + 24, camY);
 
     state.lights.forEach((l, idx) => {
       const rad = (l.angle_deg * Math.PI) / 180, lx = cx + Math.sin(rad) * l.distance_m * scale, ly = my + Math.cos(rad) * l.distance_m * scale;
@@ -907,7 +1096,16 @@ function drawEditorCanvas() {
     } else if (selectedTarget?.kind === "camera") {
       inspector.innerHTML = `<div style="font-weight:700;color:#60a5fa;border-bottom:1px solid #27272a;padding-bottom:4px;">Камера</div>`;
       const inpF = document.createElement("input"); inpF.type = "number"; inpF.value = state.camera.focal_mm || 50; inpF.oninput = () => { state.camera.focal_mm = Number(inpF.value); drawEditorCanvas(); }; mkField("Фокусное (мм)", inpF);
-      const inpCd = document.createElement("input"); inpCd.type = "number"; inpCd.step = "0.1"; inpCd.value = state.camera.distance_m || 2.0; inpCd.oninput = () => { state.camera.distance_m = Math.max(0.5, Number(inpCd.value)); drawEditorCanvas(); }; mkField("Дистанция (м)", inpCd);
+      const inpCd = document.createElement("input"); inpCd.type = "number"; inpCd.step = "0.1"; inpCd.value = state.camera.distance_m || 2.0; inpCd.oninput = () => {
+        const dNew = Math.max(0.5, Number(inpCd.value));
+        const mx = Number(state.studio.model_x_m) || 0, my = Number(state.studio.model_y_m) || 0;
+        const dx = (Number(state.camera.x_m) || 0) - mx, dy = (Number(state.camera.y_m) || 2.0) - my;
+        const dOld = Math.hypot(dx, dy) || 1;
+        state.camera.x_m = Number((mx + (dx / dOld) * dNew).toFixed(2));
+        state.camera.y_m = Number((my + (dy / dOld) * dNew).toFixed(2));
+        state.camera.distance_m = dNew;
+        drawEditorCanvas();
+      }; mkField("Дистанция (м)", inpCd);
     } else if (selectedTarget?.kind === "atmo" || selectedTarget?.kind === "haze" || selectedTarget?.kind === "wind") {
       inspector.innerHTML = `<div style="font-weight:700;color:#38bdf8;border-bottom:1px solid #27272a;padding-bottom:4px;">Дым-машина и вентилятор (360°)</div>`;
       state.studio.atmosphere = state.studio.atmosphere || {};
@@ -957,23 +1155,78 @@ function drawEditorCanvas() {
       new Array("стоя", "сидя", "лёжа").forEach(ps => { const o = document.createElement("option"); o.value = ps; o.textContent = ps; if ((state.studio.model_pose || "стоя") === ps) o.selected = true; selPose.appendChild(o); });
       selPose.onchange = () => { state.studio.model_pose = selPose.value; drawEditorCanvas(); };
       mkField("Поза модели (для проверки наложения на мебель)", selPose);
+      
 
-      const selHairCol = document.createElement("select");
-      new Array(
-        { v: "#1c1917", l: "Чёрные / Тёмный шатен" },
-        { v: "#3f2314", l: "Каштановые" },
-        { v: "#855e3c", l: "Русые" },
-        { v: "#d6b87c", l: "Блонд / Светлые" },
-        { v: "#9a3412", l: "Рыжие / Медные" },
-        { v: "#d4d4d8", l: "Платиновые / Седые" }
-      ).forEach(opt => {
-        const o = document.createElement("option");
-        o.value = opt.v; o.textContent = opt.l;
-        if ((state.studio.hair_color || "#3f2314") === opt.v) o.selected = true;
-        selHairCol.appendChild(o);
+      const inpYaw = document.createElement("input"); inpYaw.type = "range"; inpYaw.min = -180; inpYaw.max = 180; inpYaw.step = 5; inpYaw.value = state.studio.model_yaw_deg || 0;
+      inpYaw.oninput = () => { state.studio.model_yaw_deg = Number(inpYaw.value); drawEditorCanvas(); };
+      mkField("Поворот головы модели (влево / вправо)", inpYaw);
+      const MODEL_LABELS = {
+        "european-woman-head.glb": "Европейская женщина",
+        "european-man-head.glb": "Европейский мужчина",
+        "african-woman-head.glb": "Африканская женщина",
+        "african-man-head.glb": "Африканский мужчина",
+        "east-asian-woman-head.glb": "Восточноазиатская женщина",
+        "east-asian-man-head.glb": "Восточноазиатский мужчина",
+        "bearded-man-head.glb": "Мужчина с бородой",
+        "bald-male-head.glb": "Лысый мужчина",
+        "elderly-man-bust.glb": "Пожилой мужчина (бюст)",
+        "angry-woman-head.glb": "Эмоция: сердитая женщина",
+        "crying-woman-head.glb": "Эмоция: плачущая женщина",
+        "baby-head-model.glb": "Младенец (голова)"
+      };
+      const selModelFile = document.createElement("select");
+      const selSkin = document.createElement("select");
+      fetch("/studiolight/models").then(r => r.json()).then(d => {
+        selModelFile.innerHTML = "";
+        const diskFiles = (d.models || new Array()).map(fn => {
+          const base = fn.split("/").pop();
+          return { id: fn, label: MODEL_LABELS[base] || base };
+        });
+        const allItems = diskFiles.concat(new Array({ id: "none_2d", label: "Условная 2D-фигура (овалы)" }));
+        if (!state.studio.model_file) {
+          const saved = localStorage.getItem("sz_studio_model_file");
+          const defEu = allItems.find(x => x.id.includes("european-woman-head"));
+          state.studio.model_file = (saved && allItems.some(x => x.id === saved)) ? saved : (defEu ? defEu.id : allItems[0].id);
+        }
+        allItems.forEach(item => {
+          const o = document.createElement("option"); o.value = item.id; o.textContent = item.label;
+          if (state.studio.model_file === item.id) o.selected = true;
+          selModelFile.appendChild(o);
+        });
+        if (window.Studio3DMesh && window.Studio3DMesh.selectModelFile && state.studio.model_file !== "none_2d") {
+          window.Studio3DMesh.selectModelFile(state.studio.model_file, () => { render3DPreview(); requestAnimationFrame(() => render3DPreview()); });
+        }
+      }).catch(() => {});
+      selModelFile.onchange = () => {
+        const val = selModelFile.value;
+        state.studio.model_file = val;
+        try { localStorage.setItem("sz_studio_model_file", val); } catch(e) {}
+        if (val.includes("african")) { state.studio.skin_tone = "af"; selSkin.value = "af"; }
+        else if (val.includes("asian")) { state.studio.skin_tone = "as"; selSkin.value = "as"; }
+        else if (val.includes("european") || val.includes("baby")) { state.studio.skin_tone = "eu"; selSkin.value = "eu"; }
+        if (!window.Studio3DMesh) return;
+        if (val === "none_2d") { window.Studio3DMesh.clearMesh(); render3DPreview(); }
+        else {
+          if (prevCvs.dataset.ctx === "2d") {
+            const freshCvs = prevCvs.cloneNode(false);
+            prevCvs.replaceWith(freshCvs);
+            prevCvs = freshCvs;
+          }
+          window.Studio3DMesh.selectModelFile(val, () => {
+            render3DPreview();
+            requestAnimationFrame(() => render3DPreview());
+          });
+        }
+      };
+      mkField("3D-модель", selModelFile);
+
+      new Array({ v: "eu", l: "Европейский (светлый)" }, { v: "tan", l: "Смуглый / Средиземноморский" }, { v: "as", l: "Азиатский (тёплый)" }, { v: "af", l: "Африканский (тёмный)" }).forEach(o => {
+        const el = document.createElement("option"); el.value = o.v; el.textContent = o.l;
+        if ((state.studio.skin_tone || "eu") === o.v) el.selected = true;
+        selSkin.appendChild(el);
       });
-      selHairCol.onchange = () => { state.studio.hair_color = selHairCol.value; drawEditorCanvas(); };
-      mkField("Цвет волос", selHairCol);
+      selSkin.onchange = () => { state.studio.skin_tone = selSkin.value; render3DPreview(); };
+      mkField("Тон кожи модели", selSkin);
 
       const inpBg = document.createElement("input"); inpBg.value = state.studio.bg_type || ""; inpBg.oninput = () => { state.studio.bg_type = inpBg.value; }; mkField("Тип фона", inpBg);
       const inpBd = document.createElement("input"); inpBd.type = "number"; inpBd.step = "0.1"; inpBd.value = state.studio.model_to_bg_m || 2.5; inpBd.oninput = () => { state.studio.model_to_bg_m = Math.max(0.3, Number(inpBd.value)); drawEditorCanvas(); }; mkField("До фона (м)", inpBd);
@@ -998,7 +1251,21 @@ function drawEditorCanvas() {
       if (selectedTarget?.kind === k && Math.hypot(mx - pInfo.hx, myPos - pInfo.hy) <= 15) { dragTarget = { kind: "rot_atmo", sub: k }; return; }
       if (Math.hypot(mx - pInfo.ax, myPos - pInfo.ay) <= 22) { selectedTarget = { kind: k }; dragTarget = selectedTarget; drawEditorCanvas(); renderInspector(); return; }
     }
-    if (Math.hypot(mx - cx, myPos - (my + (state.camera.distance_m || 2.0) * scale)) <= 22) { selectedTarget = { kind: "camera" }; dragTarget = selectedTarget; drawEditorCanvas(); renderInspector(); return; }
+    const curModX = cx + (Number(state.studio.model_x_m) || 0) * scale;
+    const curModY = my + (Number(state.studio.model_y_m) || 0) * scale;
+    const curYawR = (90 - (Number(state.studio.model_yaw_deg) || 0)) * Math.PI / 180;
+    const curMhx = curModX + Math.cos(curYawR) * 44, curMhy = curModY + Math.sin(curYawR) * 44;
+    if (Math.hypot(mx - curMhx, myPos - curMhy) <= 14) {
+      selectedTarget = { kind: "model" }; dragTarget = { kind: "rot_model" }; drawEditorCanvas(); renderInspector(); return;
+    }
+    if (Math.hypot(mx - curModX, myPos - curModY) <= 24) {
+      selectedTarget = { kind: "model" }; dragTarget = { kind: "model" }; drawEditorCanvas(); renderInspector(); return;
+    }
+    const curCamX = cx + (Number(state.camera.x_m) || 0) * scale;
+    const curCamY = my + (state.camera.y_m != null ? Number(state.camera.y_m) : Number(state.camera.distance_m || 2.0)) * scale;
+    if (Math.hypot(mx - curCamX, myPos - curCamY) <= 22) {
+      selectedTarget = { kind: "camera" }; dragTarget = { kind: "camera" }; drawEditorCanvas(); renderInspector(); return;
+    }
     const propsArr = state.studio.props || new Array();
     if (selectedTarget?.kind === "prop" && propsArr.at(selectedTarget.idx)) {
       const selP = propsArr.at(selectedTarget.idx), px = cx + (selP.x || 0) * scale, py = my + (selP.y || 0) * scale;
@@ -1022,7 +1289,23 @@ function drawEditorCanvas() {
       l.aim_deg = Math.round(Math.atan2(mx - lx, -(myPos - ly)) * 180 / Math.PI); drawEditorCanvas(); renderInspector();
     } else if (dragTarget.kind === "light") {
       const l = state.lights.at(dragTarget.idx); l.distance_m = Math.max(0.4, Math.min(6.0, Number(Math.hypot(m.x, m.y).toFixed(2)))); l.angle_deg = Math.round(Math.atan2(m.x, m.y) * 180 / Math.PI); drawEditorCanvas(); renderInspector();
+    } else if (dragTarget.kind === "rot_model") {
+      const curModX = (canvas.width / 2) + (Number(state.studio.model_x_m) || 0) * scale;
+      const curModY = (canvas.height * 0.44) + (Number(state.studio.model_y_m) || 0) * scale;
+      let deg = Math.round(Math.atan2(mx - curModX, myPos - curModY) * 180 / Math.PI);
+      deg = ((deg + 540) % 360) - 180;
+      state.studio.model_yaw_deg = deg;
+      drawEditorCanvas(); renderInspector();
+    } else if (dragTarget.kind === "model") {
+      state.studio.model_x_m = Math.max(-2.6, Math.min(2.6, Number(m.x.toFixed(2))));
+      state.studio.model_y_m = Math.max(-1.8, Math.min(2.2, Number(m.y.toFixed(2))));
+      const bgLineY = -(state.studio.model_to_bg_m || 2.5);
+      if (state.studio.model_y_m < bgLineY + 0.35) state.studio.model_y_m = Number((bgLineY + 0.35).toFixed(2));
+      drawEditorCanvas(); renderInspector();
     } else if (dragTarget.kind === "camera") {
+      state.camera.x_m = Math.max(-2.8, Math.min(2.8, Number(m.x.toFixed(2))));
+      state.camera.y_m = Math.max(-2.0, Math.min(2.6, Number(m.y.toFixed(2))));
+      drawEditorCanvas(); renderInspector();
       state.camera.distance_m = Math.max(0.6, Math.min(6.0, Number(Math.max(0.6, m.y).toFixed(2)))); drawEditorCanvas(); renderInspector();
     } else if (dragTarget.kind === "rot_atmo") {
       const pInfo = getAtmoPos(dragTarget.sub, canvas.width / 2, canvas.height * 0.44, scale);
